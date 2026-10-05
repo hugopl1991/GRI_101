@@ -11,6 +11,7 @@ def test_function():
 import rasterio
 import pyproj
 from osgeo import ogr
+from osgeo import gdal
 import numpy as np
 import pandas as pd
 import fiona
@@ -939,3 +940,29 @@ def fractional_pixel_weights(raster_path: str, geom: Any, list_pixels: List[Tupl
   frac_intersected = overlapping_areas / (abs(gt[0] * gt[4]))
 
   return frac_intersected
+
+def gdal_error_handler(error_class, error_number, message):
+    """Centraliza o tratamento de erros e avisos emitidos pelo GDAL.
+
+    Ignora um aviso específico de largura de campo cujo excesso não impede
+    a gravação do dado e envia os demais eventos para stderr com nível de
+    severidade adequado (warning, error ou debug).
+    """
+    is_field_width_warning = (
+        message.startswith("Value ")
+        and " of field " in message
+        and " of feature " in message
+        and message.endswith(
+            "not successfully written. Possibly due to too larger number with respect to field width"
+        )
+    )
+    if error_class == gdal.CE_Warning and is_field_width_warning:
+        return
+
+    if error_class == gdal.CE_Warning:
+        level = "Warning"
+    elif error_class >= gdal.CE_Failure:
+        level = "ERROR"
+    else:
+        level = "DEBUG"
+    print(f"{level} {error_number}: {message}", file=sys.stderr)

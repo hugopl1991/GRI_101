@@ -226,7 +226,13 @@ opunit_id_map_file = clip_raster(raster_path=opunit_id_map_file,
                           all_touched=all_touched)
 
 #recorta shape do ibge com o estado
-path_shape_fito = clip_shp_w_shp(shp_t_clip=fito_file,cut_shp=state_shape_file,tmp_path=tmp_path)
+gdal.PushErrorHandler(gdal_error_handler)
+try:
+    path_shape_fito = clip_shp_w_shp(shp_t_clip=fito_file,
+                            cut_shp=state_shape_file,
+                            tmp_path=tmp_path)
+finally:
+    gdal.PopErrorHandler()
 #acessa o ibge e retorna a lista de shapes
 shapes_raster = get_ibge_shapes(ibge_shp=path_shape_fito)
 #cria o raster com a lista de shapes
