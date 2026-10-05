@@ -126,9 +126,14 @@ def main() -> None:
     area, year = data["area"], data["end_year"]
 
     lulc_path = format_path(paths["lulc_path"], area=area, year=year)
-    condition_path = format_path(paths["condition_map_file_end"], area=area, year=year)
+    #condition_path = format_path(paths["condition_map_file_end"], area=area, year=year)
     shape_path = paths["shp_file"].format(AREA=area)
     tmp_path = paths["tmp_path"]
+    if year ==  data["base_year_compare"]:
+        condition_path = format_path(paths["condition_map_file_base"], area=area, year=year)
+    else:
+        condition_path = format_path(paths["condition_map_file_end"], area=area, year=year)
+
     lulc_path = clip_with_fuca(
         lulc_path, shape_path, tmp_path, f"mapbiomas_{area}_{year}.tif"
     )

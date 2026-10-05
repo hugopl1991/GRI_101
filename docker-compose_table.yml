@@ -16,8 +16,8 @@ services:
     working_dir: /app
     #environment:
     #  - PYTHONUNBUFFERED=1
-    #command: ["python3", "scripts/comparison/compare_maps_conditions.py"]
-    command: ["python3", "scripts/comparison/compare_maps_condicao_edt.py"]
+    command: ["python3", "scripts/comparison/compare_maps_conditions.py"]
+    #command: ["python3", "scripts/comparison/compare_maps_condicao_edt.py"]
     restart: "no"
 
   npi_GRI:
@@ -29,6 +29,7 @@ services:
     #environment:
     #  - PYTHONUNBUFFERED=1
     command: ["python3", "scripts/gri/gri_tables.py"]
+    #command: ["python3", "scripts/gri/GRI_106_107.py"]
     restart: "no"
     depends_on:
       npi_tables:
