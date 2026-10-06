@@ -94,7 +94,7 @@ def apply_condition(
     condition_scale: float = 100.0,
     nodata: int = 255,
 ) -> np.ndarray:
-    """Calcula BVfinal = BV * condição."""
+    """Calcula BVfinal = BV * condição, mantendo BV onde a condição está ausente."""
     if bv.shape != condition.shape or bv.shape != valid.shape:
         raise ValueError("BV, condição e máscara de validade precisam ter a mesma dimensão.")
     if not np.isfinite(condition_scale) or condition_scale <= 0:
@@ -109,6 +109,8 @@ def apply_condition(
     else:
         condition_valid = np.ones(condition.shape, dtype=bool)
     usable = valid & condition_valid
+    without_condition = valid & ~condition_valid
+    output[without_condition] = bv[without_condition]
     condition_factor = condition[usable].astype(np.float32) / condition_scale
     output[usable] = np.rint(
         bv[usable] * np.clip(condition_factor, 0.0, 1.0)
