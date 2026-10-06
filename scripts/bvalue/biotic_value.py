@@ -24,7 +24,7 @@ def load_biotic_coefficients(path: str) -> dict[int, float]:
 
     classes = pd.to_numeric(table["mapbiomas_class"], errors="coerce")
     values = pd.to_numeric(table["bv"], errors="coerce")
-    if classes.isna().any() or values.isna().any():
+    if classes.isna().any() or values.isna().any() or not np.isfinite(values).all():
         raise ValueError("Tabela de BV contém classe ou valor não numérico.")
     if (values < 0).any():
         raise ValueError("Tabela de BV contém valores negativos.")
@@ -45,9 +45,13 @@ def map_biotic_value(
     rad: np.ndarray | None = None,
     rad_nodata: int | float | None = None,
     rad_value: float = 0.2083,
+    value_scale: float = 100.0,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Valoriza apenas IDs listados na tabela e marca os demais como inválidos."""
-    result = np.zeros(lulc.shape, dtype=np.float32)
+    """Valoriza classes em uint8 na escala indicada; 255 fica reservado para nodata."""
+    if not np.isfinite(value_scale) or value_scale <= 0:
+        raise ValueError("value_scale deve ser maior que zero.")
+
+    result = np.zeros(lulc.shape, dtype=np.uint8)
     valid = np.ones(lulc.shape, dtype=bool)
     if nodata is not None:
         valid &= lulc != nodata
@@ -56,18 +60,24 @@ def map_biotic_value(
 
     mapped = np.zeros(lulc.shape, dtype=bool)
     for class_id, value in coefficients.items():
+        scaled_value = np.rint(value * value_scale)
+        if not np.isfinite(scaled_value) or not 0 <= scaled_value < 255:
+            raise ValueError(f"Valor BV fora do intervalo uint8 para a classe {class_id}.")
         pixels = lulc == class_id
-        result[pixels] = value
+        result[pixels] = int(scaled_value)
         mapped |= pixels
 
     if rad is not None:
         if rad.shape != lulc.shape:
             raise ValueError("Raster de RAD não possui a mesma dimensão do MapBiomas.")
+        scaled_rad_value = np.rint(rad_value * value_scale)
+        if not np.isfinite(scaled_rad_value) or not 0 <= scaled_rad_value < 255:
+            raise ValueError("Valor BV de RAD fora do intervalo uint8.")
         rad_pixels = np.ones(rad.shape, dtype=bool)
         if rad_nodata is not None:
             rad_pixels &= rad != rad_nodata
         rad_pixels &= rad != 0
-        result[rad_pixels] = rad_value
+        result[rad_pixels] = int(scaled_rad_value)
         valid = (valid & mapped) | rad_pixels
     else:
         valid &= mapped
@@ -82,22 +92,27 @@ def apply_condition(
     valid: np.ndarray,
     condition_nodata: int | float | None,
     condition_scale: float = 100.0,
-    nodata: float = -9999.0,
+    nodata: int = 255,
 ) -> np.ndarray:
     """Calcula BVfinal = BV * condição."""
     if bv.shape != condition.shape or bv.shape != valid.shape:
         raise ValueError("BV, condição e máscara de validade precisam ter a mesma dimensão.")
-    if condition_scale <= 0:
+    if not np.isfinite(condition_scale) or condition_scale <= 0:
         raise ValueError("condition_scale deve ser maior que zero.")
 
-    output = np.full(bv.shape, nodata, dtype=np.float32)
-    condition_factor = condition.astype(np.float32) / condition_scale
+    if nodata != 255:
+        raise ValueError("nodata deve ser 255 para rasters uint8.")
+
+    output = np.full(bv.shape, nodata, dtype=np.uint8)
     if condition_nodata is not None:
         condition_valid = condition != condition_nodata
     else:
         condition_valid = np.ones(condition.shape, dtype=bool)
     usable = valid & condition_valid
-    output[usable] = bv[usable] * np.clip(condition_factor[usable], 0.0, 1.0)
+    condition_factor = condition[usable].astype(np.float32) / condition_scale
+    output[usable] = np.rint(
+        bv[usable] * np.clip(condition_factor, 0.0, 1.0)
+    ).astype(np.uint8)
     return output
 
 
@@ -121,13 +136,15 @@ def preserve_condition_values(
     return result
 
 
-def write_raster(path: str, template: str, data: np.ndarray, nodata: float, description: str) -> None:
-    """Escreve um raster float32 usando o georreferenciamento do template."""
+def write_raster(path: str, template: str, data: np.ndarray, nodata: int, description: str) -> None:
+    """Escreve um raster uint8 usando o georreferenciamento do template."""
+    if nodata != 255:
+        raise ValueError("nodata deve ser 255 para rasters uint8.")
     output_path = Path(path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with rasterio.open(template) as source:
         profile = source.profile.copy()
-        profile.update(dtype="float32", count=1, nodata=nodata, compress="lzw")
+        profile.update(dtype="uint8", count=1, nodata=nodata, compress="lzw")
         with rasterio.open(output_path, "w", **profile) as destination:
             destination.set_band_description(1, description)
-            destination.write(data.astype(np.float32), 1)
+            destination.write(data.astype(np.uint8, copy=False), 1)

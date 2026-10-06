@@ -40,10 +40,10 @@ def clip_with_fuca(
     )
 
 
-def read_condition_on_grid(condition_path: str, reference_path: str) -> tuple[np.ndarray, int | float | None]:
+def read_condition_on_grid(condition_path: str, reference_path: str) -> tuple[np.ndarray, int]:
     """Lê a condição reprojetada para a grade recortada do MapBiomas."""
     with rasterio.open(reference_path) as reference, rasterio.open(condition_path) as source:
-        condition = np.full(reference.shape, source.nodata if source.nodata is not None else 0, dtype=np.float32)
+        condition = np.full(reference.shape, 255, dtype=np.uint8)
         reproject(
             source=source.read(1),
             destination=condition,
@@ -52,16 +52,16 @@ def read_condition_on_grid(condition_path: str, reference_path: str) -> tuple[np
             src_nodata=source.nodata,
             dst_transform=reference.transform,
             dst_crs=reference.crs,
-            dst_nodata=source.nodata if source.nodata is not None else 0,
+            dst_nodata=255,
             resampling=Resampling.nearest,
         )
-        return condition, source.nodata
+        return condition, 255
 
 
 def read_mask_on_grid(mask_path: str, reference_path: str) -> np.ndarray:
     """Lê um raster-máscara na grade do MapBiomas recortado."""
     with rasterio.open(reference_path) as reference, rasterio.open(mask_path) as source:
-        mask_data = np.zeros(reference.shape, dtype=np.float32)
+        mask_data = np.zeros(reference.shape, dtype=np.uint8)
         reproject(
             source=source.read(1),
             destination=mask_data,
@@ -140,6 +140,10 @@ def main() -> None:
     coefficients = load_biotic_coefficients(
         format_path(paths["biotic_value_table"], area=area, year=year)
     )
+    bv_scale = float(data.get("biotic_value_scale", 100.0))
+    if not np.isfinite(bv_scale) or bv_scale <= 0:
+        raise ValueError("biotic_value_scale deve ser maior que zero.")
+
     lulc, lulc_nodata = get_raster_band(lulc_path)
     condition, condition_nodata = read_condition_on_grid(condition_path, lulc_path)
 
@@ -170,23 +174,22 @@ def main() -> None:
         rad=rad,
         rad_nodata=rad_nodata,
         rad_value=float(data.get("rad_bv", 0.2083)),
+        value_scale=bv_scale,
     )
     bv_map_valid = valid.copy()
     if secondary_vegetation_mask is not None:
         bv_map_valid[secondary_vegetation_mask] = False
 
-    bv_scale = float(data.get("biotic_value_scale", 100.0))
-    if bv_scale <= 0:
-        raise ValueError("biotic_value_scale deve ser maior que zero.")
-    bv *= bv_scale
-
+    nodata = int(data.get("biotic_value_nodata", 255))
+    if nodata != 255:
+        raise ValueError("biotic_value_nodata deve ser 255 para rasters uint8.")
     bvfinal = apply_condition(
         bv,
         condition,
         valid=valid,
         condition_nodata=condition_nodata,
         condition_scale=float(data.get("condition_scale", 100.0)),
-        nodata=float(data.get("biotic_value_nodata", -9999)),
+        nodata=nodata,
     )
     if secondary_vegetation_mask is not None:
         bvfinal = preserve_condition_values(
@@ -197,7 +200,6 @@ def main() -> None:
         )
 
     output_dir = Path(paths["out_dir"])
-    nodata = float(data.get("biotic_value_nodata", -9999))
     write_raster(
         str(output_dir / f"map_biotic_value_{area}_{year}.tif"),
         lulc_path,
