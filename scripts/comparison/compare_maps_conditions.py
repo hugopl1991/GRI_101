@@ -131,8 +131,8 @@ state_shape_file = PATHS['shp_path'].format(AREA=area)
 
 # edge_map_file = config['Paths']['edge_map_file']
 # fire_map_file = config['Paths']['fire_map_file']
-condition_map_file_base = PATHS['condition_map_file_base']
-condition_map_file_end = PATHS['condition_map_file_end'].format(AREA=area,END_YEAR=end_year)
+condition_map_file_base = PATHS['condition_map_file_base'].format(BASE_YEAR=base_year)
+condition_map_file_end = PATHS['condition_map_file_end'].format(END_YEAR=end_year)
 
 opunit_id_map_file = PATHS['opunit_id_map_file'].format(AREA=area)
 
