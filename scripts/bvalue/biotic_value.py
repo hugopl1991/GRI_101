@@ -118,23 +118,32 @@ def apply_condition(
     return output
 
 
-def preserve_condition_values(
+def preserve_secondary_vegetation_values(
     result: np.ndarray,
     condition: np.ndarray,
+    secondary_values: np.ndarray,
     mask: np.ndarray,
     *,
     condition_nodata: int | float | None,
+    nodata: int,
 ) -> np.ndarray:
-    """Copia valores de condição sem BV nos pixels indicados pela máscara."""
-    if result.shape != condition.shape or result.shape != mask.shape:
-        raise ValueError("Resultado, condição e máscara precisam ter a mesma dimensão.")
-    valid_condition = (
+    """Usa pesos de vegetação secundária onde a condição combinada não tem valor."""
+    if (
+        result.shape != condition.shape
+        or result.shape != secondary_values.shape
+        or result.shape != mask.shape
+    ):
+        raise ValueError(
+            "Resultado, condição, valores de vegetação secundária e máscara "
+            "precisam ter a mesma dimensão."
+        )
+    condition_valid = (
         condition != condition_nodata
         if condition_nodata is not None
         else np.ones(condition.shape, dtype=bool)
     )
-    copy_pixels = mask & valid_condition
-    result[copy_pixels] = condition[copy_pixels]
+    copy_pixels = mask & ~condition_valid & (secondary_values != 0)
+    result[copy_pixels] = secondary_values[copy_pixels]
     return result
 
 

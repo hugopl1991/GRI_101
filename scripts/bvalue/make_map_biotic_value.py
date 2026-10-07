@@ -16,7 +16,7 @@ from biotic_value import (
     apply_condition,
     load_biotic_coefficients,
     map_biotic_value,
-    preserve_condition_values,
+    preserve_secondary_vegetation_values,
     write_raster,
 )
 
@@ -59,7 +59,7 @@ def read_condition_on_grid(condition_path: str, reference_path: str) -> tuple[np
 
 
 def read_mask_on_grid(mask_path: str, reference_path: str) -> np.ndarray:
-    """Lê um raster-máscara na grade do MapBiomas recortado."""
+    """Lê valores uint8 na grade do MapBiomas recortado, preenchendo fora com zero."""
     with rasterio.open(reference_path) as reference, rasterio.open(mask_path) as source:
         mask_data = np.zeros(reference.shape, dtype=np.uint8)
         reproject(
@@ -148,15 +148,15 @@ def main() -> None:
     condition, condition_nodata = read_condition_on_grid(condition_path, lulc_path)
 
     secondary_vegetation_mask = None
+    secondary_vegetation_values = None
     if data.get("secondary_vegetation_mask", True):
-        secondary_path = format_path(paths["sec_veg_map_file"], area=area, year=year)
-        secondary_path = clip_with_fuca(
-            secondary_path,
-            shape_path,
-            tmp_path,
-            f"sec_veg_{area}_{year}.tif",
+        secondary_weight_path = format_path(
+            paths["sec_veg_weight_map_file"], area=area, year=year
         )
-        secondary_vegetation_mask = read_mask_on_grid(secondary_path, lulc_path) > 0
+        secondary_vegetation_values = read_mask_on_grid(
+            secondary_weight_path, lulc_path
+        )
+        secondary_vegetation_mask = secondary_vegetation_values > 0
 
     rad_shape_path = paths.get("rad_shape_file", "")
     rad = None
@@ -192,23 +192,25 @@ def main() -> None:
         nodata=nodata,
     )
     if secondary_vegetation_mask is not None:
-        bvfinal = preserve_condition_values(
+        bvfinal = preserve_secondary_vegetation_values(
             bvfinal,
             condition,
+            secondary_vegetation_values,
             secondary_vegetation_mask,
             condition_nodata=condition_nodata,
+            nodata=nodata,
         )
 
     output_dir = Path(paths["out_dir"])
     write_raster(
-        str(output_dir / f"map_biotic_value_{area}_{year}.tif"),
+        str(output_dir / format_path(paths["bv_map_file"], area=area, year=year)),
         lulc_path,
         np.where(bv_map_valid, bv, nodata),
         nodata,
         "Valor biótico por classe MapBiomas",
     )
     write_raster(
-        str(output_dir / f"map_biotic_value_final_{area}_{year}.tif"),
+        str(output_dir / format_path(paths["bv_final_map_file"], area=area, year=year)),
         lulc_path,
         bvfinal,
         nodata,
