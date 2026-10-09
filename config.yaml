@@ -86,12 +86,14 @@ Data:
   all_touched_cond: false # Opção all_touched do rasterio para script de condicao dos ecossistemas
   nodata_cond: 0          # Nodata - após a algebra de raster que modifica os valores de pixel, pode ser usar o valor Zero para pixel sem dados.
   # script NoNetLoss
-  biotic_value_nodata: 255          # Nodata reservado para saídas uint8 (valores válidos: 0-254).
-  biotic_value_scale: 100.0         # Converte BV da tabela (0-1) para a escala metodológica (0-100).  
-  rad_bv: 0.2083
-  condition_scale: 100.0
-  secondary_vegetation_mask: true
-  lulc_nodata_classes: [0]          # Classes MapBiomas sem dados, não valoradas.
+  biotic_value_nodata: 0        # Nodata reservado para saídas uint8 (valores válidos: 1-100).
+  biotic_value_scale: 100.0     # Converte BV da tabela (0-1) para a escala metodológica (0-100).
+  axis_min_bv: 1                # Valor mínimo da escala do raster BV.
+  axis_max_bv: 100              # Valor máximo da escala do raster BV.  
+  rad_bv_value: 0.2083          # Valor do BV para a área de RAD (0-1) - usado para o cálculo do BV final.
+  condition_scale: 100.0        # Valor da escala do raster de condição (0-100).
+  secondary_vegetation_mask: true # Se True, aplica máscara de vegetação secundária no cálculo do BV final.
+  lulc_nodata_classes: [0]        # Classes MapBiomas sem dados, não valoradas.
   # script de comparacao de condicoes
   n_condition_classes: 5     # numero de classes de condicao -(OBRIGATORIO).
   id_class_compare: 3        # Classes selecionadas -(OBRIGATORIO).

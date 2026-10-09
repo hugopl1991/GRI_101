@@ -1,227 +1,163 @@
-import sys
-import os
-from pathlib import Path
+import warnings
 
+import yaml
 import numpy as np
 import geopandas as gpd
 import rasterio
 from rasterio.features import rasterize
-from rasterio.warp import reproject
-from rasterio.enums import Resampling
-import yaml
 
-# from shared.functions import *
-from shared.functions import clip_raster, get_raster_band
-from biotic_value import (
-    apply_condition,
-    load_biotic_coefficients,
-    map_biotic_value,
-    preserve_secondary_vegetation_values,
-    write_raster,
-)
+warnings.filterwarnings("ignore")
 
-
-def format_path(template: str, *, area: str, year: int) -> str:
-    return template.format(AREA=area, YEAR=year, END_YEAR=year, BASE_YEAR=year)
-
-
-def clip_with_fuca(
-    raster_path: str, shape_path: str, tmp_path: str, final_name: str
-) -> str:
-    """Recorta e alinha o shapefile operacional usando o helper FUCA."""
-    Path(tmp_path).mkdir(parents=True, exist_ok=True)
-    tmp_dir = str(Path(tmp_path)) + os.sep
-    return clip_raster(
-        raster_path=raster_path,
-        shp_path=shape_path,
-        tmp_path=tmp_dir,
-        final_name=final_name,
-        all_touched=False,
-    )
-
-
-def read_condition_on_grid(condition_path: str, reference_path: str) -> tuple[np.ndarray, int]:
-    """Lê a condição reprojetada para a grade recortada do MapBiomas."""
-    with rasterio.open(reference_path) as reference, rasterio.open(condition_path) as source:
-        condition = np.full(reference.shape, 255, dtype=np.uint8)
-        reproject(
-            source=source.read(1),
-            destination=condition,
-            src_transform=source.transform,
-            src_crs=source.crs,
-            src_nodata=source.nodata,
-            dst_transform=reference.transform,
-            dst_crs=reference.crs,
-            dst_nodata=255,
-            resampling=Resampling.nearest,
-        )
-        return condition, 255
-
-
-def read_mask_on_grid(mask_path: str, reference_path: str) -> np.ndarray:
-    """Lê valores uint8 na grade do MapBiomas recortado, preenchendo fora com zero."""
-    with rasterio.open(reference_path) as reference, rasterio.open(mask_path) as source:
-        mask_data = np.zeros(reference.shape, dtype=np.uint8)
-        reproject(
-            source=source.read(1),
-            destination=mask_data,
-            src_transform=source.transform,
-            src_crs=source.crs,
-            src_nodata=source.nodata,
-            dst_transform=reference.transform,
-            dst_crs=reference.crs,
-            dst_nodata=0,
-            resampling=Resampling.nearest,
-        )
-        return mask_data
-
-
-def assert_aligned(reference_path: str, other_path: str) -> None:
-    with rasterio.open(reference_path) as reference, rasterio.open(other_path) as other:
-        if (
-            reference.shape != other.shape
-            or reference.transform != other.transform
-            or reference.crs != other.crs
-        ):
-            raise ValueError(
-                f"Raster desalinhado: {other_path}. "
-                "Dimensão, transformação e CRS devem coincidir com o MapBiomas."
-            )
-
+from shared.functions import *
+from biotic_value import *
 
 def rasterize_rad_shape(shape_path: str, reference_path: str) -> np.ndarray:
-    """Rasteriza o shape RAD diretamente no grid do MapBiomas."""
-    path = Path(shape_path)
-    if not path.is_file():
-        raise FileNotFoundError(f"Shape de RAD não encontrado: {path}")
+    """Rasteriza o shape RAD no grid do MapBiomas recortado. Retorna máscara booleana."""
+    with rasterio.open(reference_path) as ref:
+        ref_crs, ref_shape, ref_transform = ref.crs, ref.shape, ref.transform
 
-    with rasterio.open(reference_path) as reference:
-        reference_crs = reference.crs
-        shape = reference.shape
-        transform = reference.transform
-
-    shapes = gpd.read_file(path)
+    shapes = gpd.read_file(shape_path)
     if shapes.empty:
-        raise ValueError(f"Shape de RAD vazio: {path}")
-    if shapes.crs is None:
-        raise ValueError(f"Shape de RAD sem CRS definido: {path}")
-    if reference_crs is None:
-        raise ValueError(f"MapBiomas sem CRS definido: {reference_path}")
+        raise ValueError(f"Shape de RAD vazio: {shape_path}")
+    if shapes.crs is None or ref_crs is None:
+        raise ValueError("Shape de RAD ou MapBiomas sem CRS definido.")
 
-    shapes = shapes.to_crs(reference_crs)
-    return rasterize(
-        ((geometry, 1) for geometry in shapes.geometry if geometry is not None),
-        out_shape=shape,
-        transform=transform,
+    shapes = shapes.to_crs(ref_crs)
+    burned = rasterize(
+        ((geom, 1) for geom in shapes.geometry if geom is not None),
+        out_shape=ref_shape,
+        transform=ref_transform,
         fill=0,
         dtype="uint8",
         all_touched=True,
     )
+    return burned > 0
 
 
-def main() -> None:
-    with open("config.yaml", "r", encoding="utf-8") as config_file:
-        config = yaml.safe_load(config_file)
-    paths, data = config["Paths"], config["Data"]
-    area, year = data["area"], data["end_year"]
+# =============================================================================
+# CONFIGURAÇÃO
+# =============================================================================
+with open('config.yaml', 'r', encoding='utf-8') as f:
+    cfg = yaml.safe_load(f)
+PATHS, DATA = cfg['Paths'], cfg['Data']
 
-    lulc_path = format_path(paths["lulc_path"], area=area, year=year)
-    #condition_path = format_path(paths["condition_map_file_end"], area=area, year=year)
-    shape_path = paths["shp_file"].format(AREA=area)
-    tmp_path = paths["tmp_path"]
-    if year ==  data["base_year_compare"]:
-        condition_path = format_path(paths["condition_map_file_base"], area=area, year=year)
-    else:
-        condition_path = format_path(paths["condition_map_file_end"], area=area, year=year)
+area = DATA['area']
+year = DATA['end_year']
+all_touched = DATA['all_touched_cond']
+nodata_cond = DATA['nodata_cond']   # nodata do raster de condição (weights) = 0
+id_class_nodata = DATA['lulc_nodata_classes']
+bv_scale = DATA['biotic_value_scale']
+condition_scale = DATA['condition_scale']
+nodata_bv = DATA['biotic_value_nodata']
+vmin = DATA['axis_min_bv']     
+vmax = DATA['axis_max_bv']
+rad_bv_value = DATA['rad_bv_value']
 
-    lulc_path = clip_with_fuca(
-        lulc_path, shape_path, tmp_path, f"mapbiomas_{area}_{year}.tif"
+out_path = create_dir(PATHS['out_dir'])
+tmp_path = create_dir(PATHS['tmp_path'])
+
+fmt = dict(AREA=area, YEAR=year, END_YEAR=year, BASE_YEAR=year)
+
+shp_file = PATHS['shp_file'].format(**fmt)
+lulc_map = PATHS['lulc_path'].format(**fmt)
+bv_table = PATHS['biotic_value_table'].format(**fmt)
+bv_map_name = PATHS.get('bv_map_file', 'map_biotic_value_{AREA}_{YEAR}.tif').format(**fmt)
+bv_final_name = PATHS.get('bv_final_map_file', 'map_biotic_value_final_{AREA}_{YEAR}.tif').format(**fmt)
+
+# Condição (weights): ano base usa o mapa do ano base, senão o do ano final
+if year == DATA['base_year_compare']:
+    condition_map = PATHS['condition_map_file_base'].format(**fmt)
+else:
+    condition_map = PATHS['condition_map_file_end'].format(**fmt)
+
+# =============================================================================
+# RECORTE
+# =============================================================================
+lulc_map = clip_raster(raster_path=lulc_map, shp_path=shp_file,
+                       tmp_path=tmp_path, all_touched=all_touched)
+condition_map = clip_raster(raster_path=condition_map, shp_path=shp_file,
+                            tmp_path=tmp_path, all_touched=all_touched)
+
+band_lulc, nd_lulc = get_raster_band(lulc_map)
+band_cond, nd_cond = get_raster_band(condition_map)
+nd_cond = nd_cond if nd_cond is not None else nodata_cond
+
+if band_lulc.shape != band_cond.shape:
+    raise ValueError("Condição e MapBiomas recortados têm dimensões diferentes.")
+
+# =============================================================================
+# VEGETAÇÃO SECUNDÁRIA (opcional)
+# =============================================================================
+sec_veg_mask = None
+sec_veg_values = None
+if DATA.get('secondary_vegetation_mask', True):
+    sec_veg_weight = PATHS['sec_veg_weight_map_file'].format(**fmt)
+    sec_veg_weight = clip_raster(raster_path=sec_veg_weight, shp_path=shp_file,
+                                 tmp_path=tmp_path, all_touched=all_touched)
+    band_sec, nd_sec = get_raster_band(sec_veg_weight)
+    if band_sec.shape != band_lulc.shape:
+        raise ValueError("Vegetação secundária e MapBiomas recortados têm dimensões diferentes.")
+
+    band_sec = band_sec.astype('int32')
+    sec_veg_mask = band_sec > 0
+    if nd_sec is not None:
+        sec_veg_mask &= band_sec != nd_sec
+    sec_veg_values = np.where(sec_veg_mask, np.clip(band_sec, 1, 100), 0).astype(np.uint8)
+
+# =============================================================================
+# RAD (opcional)
+# =============================================================================
+rad_mask = None
+rad_shape_file = PATHS.get('rad_shape_file', '')
+if rad_shape_file:
+    rad_mask = rasterize_rad_shape(rad_shape_file, lulc_map)
+
+# =============================================================================
+# BV POR CLASSE E BV FINAL
+# =============================================================================
+coefficients = load_biotic_coefficients(bv_table)
+
+bv, valid = map_biotic_value(
+    band_lulc,
+    coefficients,
+    lulc_nodata=nd_lulc,
+    nodata_classes=id_class_nodata,
+    rad_mask=rad_mask,
+    rad_value=rad_bv_value,
+    scale=bv_scale,
+    nodata_bv=nodata_bv,
+    max_value=vmax,
+    min_value=vmin,
+)
+
+# Mapa de BV por classe: vegetação secundária fica sem BV de classe
+bv_map = bv.copy()
+if sec_veg_mask is not None:
+    bv_map[sec_veg_mask] = nodata_bv
+
+# BVfinal = BV x condição (BV mantido onde não há condição)
+bv_final = apply_condition(bv, band_cond, valid=valid,
+                           condition_nodata=nd_cond, condition_scale=condition_scale, 
+                           nodata_bv=nodata_bv, max_value=vmax, min_value=vmin
+)
+
+# Vegetação secundária: usa o peso da vegetação secundária onde a condição não tem valor
+if sec_veg_mask is not None:
+    bv_final = preserve_secondary_vegetation_values(
+        bv_final, band_cond, sec_veg_values, sec_veg_mask,
+        condition_nodata=nd_cond, max_value=vmax, min_value=vmin
     )
-    coefficients = load_biotic_coefficients(
-        format_path(paths["biotic_value_table"], area=area, year=year)
-    )
-    bv_scale = float(data.get("biotic_value_scale", 100.0))
-    if not np.isfinite(bv_scale) or bv_scale <= 0:
-        raise ValueError("biotic_value_scale deve ser maior que zero.")
 
-    lulc, lulc_nodata = get_raster_band(lulc_path)
-    condition, condition_nodata = read_condition_on_grid(condition_path, lulc_path)
-
-    secondary_vegetation_mask = None
-    secondary_vegetation_values = None
-    if data.get("secondary_vegetation_mask", True):
-        secondary_weight_path = format_path(
-            paths["sec_veg_weight_map_file"], area=area, year=year
-        )
-        secondary_vegetation_values = read_mask_on_grid(
-            secondary_weight_path, lulc_path
-        )
-        secondary_vegetation_mask = secondary_vegetation_values > 0
-
-    rad_shape_path = paths.get("rad_shape_file", "")
-    rad = None
-    rad_nodata = None
-    if rad_shape_path:
-        rad = rasterize_rad_shape(rad_shape_path, lulc_path)
-        rad_nodata = 0
-    rad_pixels = (rad != rad_nodata) & (rad != 0) if rad is not None else None
-
-    bv, valid = map_biotic_value(
-        lulc,
-        coefficients,
-        nodata=lulc_nodata,
-        nodata_classes={int(class_id) for class_id in data.get("lulc_nodata_classes", [0])},
-        rad=rad,
-        rad_nodata=rad_nodata,
-        rad_value=float(data.get("rad_bv", 0.2083)),
-        value_scale=bv_scale,
-    )
-    bv_map_valid = valid.copy()
-    if secondary_vegetation_mask is not None:
-        bv_map_valid[secondary_vegetation_mask] = False
-
-    nodata = int(data.get("biotic_value_nodata", 255))
-    if nodata != 255:
-        raise ValueError("biotic_value_nodata deve ser 255 para rasters uint8.")
-    bvfinal = apply_condition(
-        bv,
-        condition,
-        valid=valid,
-        condition_nodata=condition_nodata,
-        condition_scale=float(data.get("condition_scale", 100.0)),
-        nodata=nodata,
-    )
-    if secondary_vegetation_mask is not None:
-        bvfinal = preserve_secondary_vegetation_values(
-            bvfinal,
-            condition,
-            secondary_vegetation_values,
-            secondary_vegetation_mask,
-            condition_nodata=condition_nodata,
-            nodata=nodata,
-        )
-
-    output_dir = Path(paths["out_dir"])
-    write_raster(
-        str(output_dir / format_path(paths["bv_map_file"], area=area, year=year)),
-        lulc_path,
-        np.where(bv_map_valid, bv, nodata),
-        nodata,
-        "Valor biótico por classe MapBiomas",
-    )
-    write_raster(
-        str(output_dir / format_path(paths["bv_final_map_file"], area=area, year=year)),
-        lulc_path,
-        bvfinal,
-        nodata,
-        "Valor biótico final (BV x condição)",
-    )
-    print(f"[OK] Mapas de BV gerados para {area}/{year}.")
+# =============================================================================
+# SAÍDAS (uint8, 1-100, nodata = 0)
+# =============================================================================
+write_raster(f"{out_path}/{bv_map_name}", lulc_map, bv_map,
+             'Valor biotico por classe MapBiomas (1-100)', nodata_bv=nodata_bv
+)
 
 
-if __name__ == "__main__":
-    try:
-        main()
-    except (FileNotFoundError, ValueError, KeyError) as error:
-        print(f"[ERRO] {error}", file=sys.stderr)
-        raise
+write_raster(f"{out_path}/{bv_final_name}", lulc_map, bv_final,
+             'Valor biotico final (BV x condicao, 1-100)', nodata_bv=nodata_bv
+)
+
+print(f"\n[OK] Mapas de valor biotico gerados para {area}/{year}!")
