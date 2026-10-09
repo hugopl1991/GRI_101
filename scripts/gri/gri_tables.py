@@ -19,6 +19,7 @@ def main():
     PATHS = cfg['Paths']
     DATA = cfg['Data']
 
+    OUT_DIR = PATHS['out_dir']
     AREA = DATA['area']
     BASE_YEAR = DATA['base_year_compare']
     END_YEAR = DATA['end_year']
@@ -29,14 +30,13 @@ def main():
     DECIMAL = DATA['decimal_separator']
     FLOAT_FORMAT = DATA['float_format']
 
-    # Formatando caminhos dinâmicos
-    FILE_TABLE = PATHS['file_table_comparison'].format(AREA=AREA)
+    # Formatando caminhos dinâmicos entrada/saída
     FILE_RECLASS = PATHS['file_reclass_path'].format(AREA=AREA)
-    
-    OUT_G106 = PATHS['output_g106'].format(AREA=AREA)
-    OUT_G107 = PATHS['output_g107'].format(AREA=AREA)
-    OUT_LULC_COND = PATHS['output_lulc_cond'].format(AREA=AREA)
-    OUT_BALANCE = PATHS['output_balance'].format(AREA=AREA)
+    FILE_TABLE = f"{OUT_DIR}/{PATHS['file_table_comparison'].format(AREA=AREA)}"
+    OUT_G106 = f"{OUT_DIR}/{PATHS['output_g106'].format(AREA=AREA)}"
+    OUT_G107 = f"{OUT_DIR}/{PATHS['output_g107'].format(AREA=AREA)}"
+    OUT_LULC_COND = f"{OUT_DIR}/{PATHS['output_lulc_cond'].format(AREA=AREA)}"
+    OUT_BALANCE = f"{OUT_DIR}/{PATHS['output_balance'].format(AREA=AREA)}"
     
     # 1. Carregar os dados (passando as variáveis parametrizadas)
     FUCA, Reclass_IBGE, Reclass_geral, Reclass_canga, Reclass_N4N5 = carregar_dados(

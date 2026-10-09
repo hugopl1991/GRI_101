@@ -12,10 +12,10 @@ PATHS, DATA = cfg['Paths'], cfg['Data']
 
 WORKERS = max(1, multiprocessing.cpu_count() - 1)
 LULC = PATHS['lulc_path'].format(AREA=DATA['area'],YEAR=DATA['end_year']) # Caminho para o raster mapbiomas
-BURN_FREQ = f"{PATHS['out_dir']}/{PATHS['out_burn'].format(SYERAR=DATA['start_year'],EYERAR=DATA['end_year'])}" # Caminho para o raster de frenquancia de queimdas  
-OUT_REPROJ = f"{PATHS['out_reproj']}" # Caminho para o arquivo raster reprojetado (temporário)
-OUT_COND = f"{PATHS['out_dir']}/{PATHS['out_cond_burn'].format(AREA=DATA['area'],YEAR=DATA['end_year'])}" # Caminho para o arquivo raster de condição de queimadas
-SHP_FILE = PATHS['shp_file'].format(AREA=DATA['area']) # Caminho para o arquivo shapefile da AREA OPERACIONAL
+BURN_FREQ = f"{PATHS['out_dir']}/{PATHS['out_burn_freq'].format(SYERAR=DATA['start_year'],EYERAR=DATA['end_year'])}" # Caminho para o raster de frenquancia de queimdas  
+OUT_REPROJ = f"{PATHS['tmp_dir']}/{PATHS['out_reproj']}" # Caminho para o arquivo raster reprojetado (temporário)
+OUT_WEIGHT = f"{PATHS['out_dir']}/{PATHS['out_weight_burn'].format(AREA=DATA['area'],YEAR=DATA['end_year'])}" # Caminho para o arquivo raster de condição de queimadas
+SHP_PATH = PATHS['aio_shp_path'].format(AREA=DATA['area']) # Caminho para o arquivo shapefile da AREA OPERACIONAL
 OUT_CLIP = f"{PATHS['out_dir']}/{PATHS['out_clip_burn'].format(AREA=DATA['area'],YEAR=DATA['end_year'])}" #  Caminho para o arquivo raster de condição de queimadas recortado pelo shapefile
 
 df_regras = pd.read_csv(PATHS['tabela_csv']) # Caminho para o arquivo CSV contendo a tabela de classes de condição de queimadas
@@ -67,7 +67,7 @@ def gerar_mapa_condicao(t_size):
     Entrada:
         t_size: Tamanho do tile/janela utilizado para dividir o processamento.
     Saida:
-        Nenhum retorno (None); o raster de condicao e salvo em OUT_COND.
+        Nenhum retorno (None); o raster de condicao e salvo em OUT_WEIGHT.
     """
     print(f"\n[2/3] Gerando mapa (Workers: {WORKERS})...")
     with rasterio.open(LULC) as ref:
@@ -79,8 +79,8 @@ def gerar_mapa_condicao(t_size):
     args_extracao = [{"win": Window(c, r, min(w, c + t_size) - c, min(h, r + t_size) - r)} 
                      for r in range(0, h, t_size) for c in range(0, w, t_size)]
     
-    remove_if_exists(OUT_COND)
-    with rasterio.open(OUT_COND, "w", **prof) as dst, concurrent.futures.ThreadPoolExecutor(WORKERS) as exc:
+    remove_if_exists(OUT_WEIGHT)
+    with rasterio.open(OUT_WEIGHT, "w", **prof) as dst, concurrent.futures.ThreadPoolExecutor(WORKERS) as exc:
         for fut in concurrent.futures.as_completed({exc.submit(_process_win, arg): arg for arg in args_extracao}):
             win, cond = fut.result()
             dst.write(cond, 1, window=win)
@@ -90,5 +90,5 @@ if __name__ == "__main__":
     reprojetar_modis()
     gerar_mapa_condicao(t_size)
     remove_if_exists(OUT_REPROJ)
-    #clipar_por_shapefile(OUT_COND, SHP_FILE, OUT_CLIP, t_size, DATA)
+    #clipar_por_shapefile(OUT_WEIGHT, SHP_PATH, OUT_CLIP, t_size, DATA)
     print("\n[OK] Queimadas concluida!")

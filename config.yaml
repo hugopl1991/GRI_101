@@ -4,28 +4,29 @@
 Paths:
   # pastas
   out_dir: "output" # Diretório de saída para os arquivos processados-(OBRIGATORIO).
-  tmp_path: tmp     # Diretório de saída para os arquivos temporarios-(OBRIGATORIO).
+  tmp_dir: tmp     # Diretório de saída para os arquivos temporarios-(OBRIGATORIO).
   # mapbiomas e shapefiles
   lulc_path: "inputs/mapbiomas_col10/mapbiomas_col10_{AREA}_{YEAR}.tif" # Caminho para o arquivo raster de uso e cobertura da terra (LULC)-(OBRIGATORIO).
-  shp_path: "inputs/Shape_estados/{AREA}_Mapbiomas.shp" # Caminho para o arquivo shapefile do estado-(OBRIGATORIO).
-  shp_file: inputs/Shapes_ADAIMO_2025/ADAIMO_2025_{AREA}.shp # Caminho para o arquivo shapefile de area operacional (AOI)-(OBRIGATORIO).
+  state_shp_path: "inputs/Shape_estados/{AREA}_Mapbiomas.shp" # Caminho para o arquivo shapefile do estado-(OBRIGATORIO).
+  aio_shp_path: inputs/Shapes_ADAIMO_2025/ADAIMO_2025_{AREA}.shp # Caminho para o arquivo shapefile de area operacional (AOI)-(OBRIGATORIO).
   # script burn frequencia
-  in_dir: "inputs/MODIS_BurnDate_RAW"                   # Diretório de entrada contendo os arquivos raster MODIS BurnDate_*.tif-(OBRIGATORIO).
-  out_burn: "burn_frequency_para_{SYERAR}_{EYERAR}.tif" # Nome do arquivo raster de saida com a frequencia das queimadas-(OBRIGATORIO).
+  in_burn_dir: "inputs/MODIS_BurnDate_RAW"                   # Diretório de entrada contendo os arquivos raster MODIS BurnDate_*.tif-(OBRIGATORIO).
+  out_burn_freq: "burn_frequency_para_{SYERAR}_{EYERAR}.tif" # Nome do arquivo raster de saida com a frequencia das queimadas-(OBRIGATORIO).
   raster_modis: "BurnDate_*.tif"                        # Nome do arquivo raster MODIS (padrão: BurnDate_*.tif)-(OBRIGATORIO).
   # script condicoes de queimadas
-  out_reproj: "tmp/burn_reproj_temp.tif"                # Caminho para o arquivo raster reprojetado (temporário)-(OBRIGATORIO).
-  out_cond_burn: "map_cond_burn_{AREA}_{YEAR}.tif"      # Caminho para o arquivo raster de condição de queimadas (Estado)-(OBRIGATORIO).
+  out_reproj: "burn_reproj_temp.tif"                # Caminho para o arquivo raster reprojetado (temporário)-(OBRIGATORIO).
+  out_weight_burn: "map_cond_burn_{AREA}_{YEAR}.tif"      # Caminho para o arquivo raster de condição de queimadas (Estado)-(OBRIGATORIO).
   out_clip_burn: "map_cond_burn_{AREA}_{YEAR}_clip.tif" # Caminho para o arquivo raster de condição de queimadas recortado pelo shapefile (AIO) -- Desativado no script
   tabela_csv: "inputs/Planilhas/tabela_queimadas.csv"      # Caminho para o arquivo CSV contendo a tabela de classes de condição de queimadas-(OBRIGATORIO).
   # script condicoes de borda
-  out_cond_edge: "map_cond_edge_{AREA}_{YEAR}.tif"      # Caminho para o arquivo raster de condição de borda (Estado)-(OBRIGATORIO).
+  out_weight_edge: "map_cond_edge_{AREA}_{YEAR}.tif"      # Caminho para o arquivo raster de condição de borda (Estado)-(OBRIGATORIO).
   out_clip_edge: "map_cond_edge_{AREA}_{YEAR}_clip.tif" # Caminho para o arquivo raster de condição de borda recortado pelo shapefile (AIO) -- Desativado no script
-  mask_temp: "tmp/temp_shape_mask.tif"                  # Caminho para o arquivo raster temporário de máscara do shapefile (temporário)-(OBRIGATORIO).
+  mask_temp: "temp_shape_mask.tif"                  # Caminho para o arquivo raster temporário de máscara do shapefile (temporário)-(OBRIGATORIO).
   # script condicoes de vegetacao segundaria
   sec_veg_map_file: "inputs/Flor_Sec_col10/raster_Sec_Veg_col10_{AREA}_{YEAR}.tif"  # Caminho para o arquivo raster da vegetação segundaria-(OBRIGATORIO).
-  sec_veg_weight_map_file: "output/veg_sec_weight_{AREA}_{YEAR}.tif"                # Caminho para o arquivo raster de condição da vegetação segundaria (AIO)-(OBRIGATORIO).
+  sec_veg_weight_map_file: "veg_sec_weight_{AREA}_{YEAR}.tif"                # Caminho para o arquivo raster de condição da vegetação segundaria (AIO)-(OBRIGATORIO).
   # script NoNetLoss
+  lulc_mask_temp: "mapbiomas_{AREA}_{YEAR}_temp.tif" # Caminho para o arquivo raster de uso e cobertura da terra (LULC) temporário-(OBRIGATORIO).
   bv_map_file: "map_biotic_value_{AREA}_{YEAR}.tif"                   # Caminho para o arquivo raster de BV values -(OBRIGATORIO).
   bv_final_map_file: "map_biotic_value_final_{AREA}_{YEAR}.tif"       # Caminho para o arquivo raster de BV values final -(OBRIGATORIO).
   biotic_value_table: "inputs/Planilhas/mapbiomas_id_bv.txt"          # Tabela MapBiomas -> BV (colunas id_class,bv).
@@ -40,13 +41,14 @@ Paths:
   opunit_id_map_file: "inputs/Mapas_OpUnit_2025/ADAimo_{AREA}_2025.tif" # Diretorio do mapa de IDs de cada unidade operacional-(OBRIGATORIO).
   opunit_metadata_file: "inputs/Planilhas/OpUnit_Lista_2025.csv"        # Arquivo csv contendo os metadados de cada unidade operacional-(OBRIGATORIO).
   legendas_file: "inputs/Planilhas/Dicionario.xlsx"                     # Arquivo xlsx com as legendas de LULC, Fitofisionomia, Queimadas Pixels de Borda-(OBRIGATORIO).
+  file_table_comparison: "lulc_condicao_legenda_{AREA}.xlsx"     # Tabela de comparação de LULC e Condição-(OBRIGATORIO).
+  file_table_comparison_csv: "lulc_condicao_legenda_{AREA}.csv"  # Tabela de comparação de LULC e Condição-(OBRIGATORIO).
   # script de GRI_106_107
-  file_table_comparison: "output/lulc_condicao_legenda_{AREA}.xlsx"    # Tabela de comparação de LULC e Condição-(OBRIGATORIO).
   file_reclass_path: "inputs/Planilhas/Reclass_{AREA}.xlsx"            # Tabela de reclassificação de LULC e Condição-(OBRIGATORIO).
-  output_g106: "output/Saida1016_{AREA}.csv"                           # Caminho para o arquivo CSV de saída do GRI 106-(OBRIGATORIO).
-  output_g107: "output/Saida1017b_{AREA}.csv"                          # Caminho para o arquivo CSV de saída do GRI 107-(OBRIGATORIO).
-  output_lulc_cond: "output/lulc_condicao_reclass_{AREA}.csv"          # Caminho para o arquivo CSV de saída da tabela de LULC e Condição reclassificada-(OBRIGATORIO).
-  output_balance: "output/Saida_balanco_natural_{AREA}.csv"            # Caminho para o arquivo CSV de saída do balanço natural-(OBRIGATORIO).
+  output_g106: "Saida1016_{AREA}.csv"                           # Caminho para o arquivo CSV de saída do GRI 106-(OBRIGATORIO).
+  output_g107: "Saida1017b_{AREA}.csv"                          # Caminho para o arquivo CSV de saída do GRI 107-(OBRIGATORIO).
+  output_lulc_cond: "lulc_condicao_reclass_{AREA}.csv"          # Caminho para o arquivo CSV de saída da tabela de LULC e Condição reclassificada-(OBRIGATORIO).
+  output_balance: "Saida_balanco_natural_{AREA}.csv"            # Caminho para o arquivo CSV de saída do balanço natural-(OBRIGATORIO).
 
 # =============================================================================
 # - VARIÁVEIS

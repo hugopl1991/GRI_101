@@ -13,10 +13,10 @@ PATHS, DATA = cfg['Paths'], cfg['Data']
 
 WORKERS = max(1, multiprocessing.cpu_count() - 1)
 LULC = PATHS['lulc_path'].format(AREA=DATA['area'],YEAR=DATA['end_year']) # Caminho para o raster mapbiomas
-SHP_PATH = PATHS['shp_path'].format(AREA=DATA['area'])  # Caminho para o shapefile para recortar dado do estado em interesse.
-OUT_COND = f"{PATHS['out_dir']}/{PATHS['out_cond_edge'].format(AREA=DATA['area'],YEAR=DATA['end_year'])}"
-MASK_TEMP = f"{PATHS['mask_temp']}" # Caminho para o arquivo raster temporário de máscara do shapefile
-SHP_FILE = PATHS['shp_file'].format(AREA=DATA['area']) # Caminho para o arquivo shapefile da AREA OPERACIONAL
+SHP_PATH = PATHS['state_shp_path'].format(AREA=DATA['area'])  # Caminho para o shapefile para recortar dado do estado em interesse.
+OUT_WEIGHT = f"{PATHS['out_dir']}/{PATHS['out_weight_edge'].format(AREA=DATA['area'],YEAR=DATA['end_year'])}"
+MASK_TEMP = f"{PATHS['tmp_dir']}/{PATHS['mask_temp']}" # Caminho para o arquivo raster temporário de máscara do shapefile
+SHP_FILE = PATHS['aio_shp_path'].format(AREA=DATA['area']) # Caminho para o arquivo shapefile da AREA OPERACIONAL
 OUT_CLIP = f"{PATHS['out_dir']}/{PATHS['out_clip_edge'].format(AREA=DATA['area'],YEAR=DATA['end_year'])}" # Caminho para o arquivo raster de condição de borda recortado pelo shapefile
 
 # Constantes matematicas da condicao de borda
@@ -83,7 +83,7 @@ def gerar_mapa_condicao(t_size):
     Entrada:
         t_size: Tamanho do tile utilizado para dividir o processamento.
     Saida:
-        Nenhum retorno (None); o raster de condicao e salvo em OUT_COND.
+        Nenhum retorno (None); o raster de condicao e salvo em OUT_WEIGHT.
     """
     print(f"\n[1/2] Gerando mapa de condicao (Workers: {WORKERS})...")
     os.makedirs(PATHS['out_dir'], exist_ok=True) # Garante que a pasta 'output' exista
@@ -109,7 +109,7 @@ def gerar_mapa_condicao(t_size):
         "n_cols": n_cols
     } for r in range(n_rows) for c in range(n_cols)]
 
-    with rasterio.open(OUT_COND, "w", **prof) as dst, concurrent.futures.ProcessPoolExecutor(WORKERS) as exc:
+    with rasterio.open(OUT_WEIGHT, "w", **prof) as dst, concurrent.futures.ProcessPoolExecutor(WORKERS) as exc:
         for fut in concurrent.futures.as_completed({exc.submit(_worker_processa_tile, t): t for t in args_extracao}):
             cond, win = fut.result()
             dst.write(cond, 1, window=win)
@@ -119,5 +119,5 @@ def gerar_mapa_condicao(t_size):
 if __name__ == "__main__":
     t_size = calcular_tile_size_dinamico(DATA['max_ram_usage'], WORKERS, DATA['byte_pixel'], DATA['blocksize'], DATA['tile_size_min'])
     gerar_mapa_condicao(t_size)
-    #clipar_por_shapefile(OUT_COND, SHP_FILE, OUT_CLIP, t_size, DATA)
+    #clipar_por_shapefile(OUT_WEIGHT, SHP_FILE, OUT_CLIP, t_size, DATA)
     print("\n[OK] Borda concluida!")

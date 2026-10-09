@@ -64,13 +64,15 @@ all_touched = DATA['all_touched_veg']
 out_path = PATHS['out_dir']
 out_path = create_dir(out_path)
 
-tmp_path = PATHS['tmp_path']
+tmp_path = PATHS['tmp_dir']
 tmp_path = create_dir(tmp_path)
 
 sec_veg_file = PATHS['sec_veg_map_file']
-shp_file = PATHS['shp_file'].format(AREA=area)
+sec_veg_weight = PATHS['sec_veg_weight_map_file']
+shp_file = PATHS['aio_shp_path'].format(AREA=area)
 
 sec_veg_end = sec_veg_file.format(AREA=area,YEAR=end_year)
+sec_veg_weight_end = sec_veg_weight.format(AREA=area,YEAR=end_year)
 
 if shp_file is not None:
    sec_veg_end = clip_raster(raster_path=sec_veg_end,
@@ -101,7 +103,7 @@ elementos_aleatorios = np.random.choice(matrix.flatten(), size=1000, replace=Fal
 make_raster_from_matrix(band=matrix,
                         raster_std=sec_veg_end,
                         tmp_path= out_path,
-                        final_name = f"veg_sec_weight_{area}_{end_year}.tif",
+                        final_name = sec_veg_weight_end,
                         descriptions = 'Raster de pesos de Veg Sec',
                         dtype = 'uint8')
 

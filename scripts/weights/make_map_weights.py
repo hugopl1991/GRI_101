@@ -65,19 +65,21 @@ nodata_edge = DATA['nodata']         # Valor de nodata dos script Queimadas e Bu
 out_path = PATHS['out_dir']
 out_path = create_dir(out_path)
 
-tmp_path = PATHS['tmp_path']
+tmp_path = PATHS['tmp_dir']
 tmp_path = create_dir(tmp_path)
 
-shp_file = PATHS['shp_file'].format(AREA=area)
+shp_file = PATHS['aio_shp_path'].format(AREA=area)
 
-sec_veg_weight = PATHS['sec_veg_weight_map_file'].format(AREA=area,YEAR=year) # Caminho para o arquivo raster de condição da vegetação segundaria
-edge_weight_map_file = f"{out_path}/{(PATHS['out_cond_edge'].format(AREA=area,YEAR=year))}" # Caminho para o arquivo raster de condição de borda
-fire_weight_map_file = f"{out_path}/{(PATHS['out_cond_burn'].format(AREA=area,YEAR=year))}" # Caminho para o arquivo raster de condição de queimadas
+sec_veg_weight_file = f"{out_path}/{PATHS['sec_veg_weight_map_file']}" # Caminho para o arquivo raster de condição da vegetação segundaria
+edge_weight_map_file = f"{out_path}/{PATHS['out_weight_edge']}" # Caminho para o arquivo raster de condição de borda
+fire_weight_map_file = f"{out_path}/{PATHS['out_weight_burn']}" # Caminho para o arquivo raster de condição de queimadas
 
-lulc_map_file = PATHS['lulc_path'].format(AREA=DATA['area'],YEAR=DATA['end_year']) # Caminho para o arquivo raster de uso e cobertura da terra (LULC)
+lulc_map_file = PATHS['lulc_path'] # Caminho para o arquivo raster de uso e cobertura da terra (LULC)
 
 # print(band_sec_veg_weight,nodata)
 # print(type(band_sec_veg_weight[0][0]),type(nodata))
+
+sec_veg_weight = sec_veg_weight_file.format(AREA=area,YEAR=year)
 
 edge_weight = edge_weight_map_file.format(AREA=area,YEAR=year)
 

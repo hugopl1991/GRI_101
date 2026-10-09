@@ -54,15 +54,15 @@ vmax = DATA['axis_max_bv']
 rad_bv_value = DATA['rad_bv_value']
 
 out_path = create_dir(PATHS['out_dir'])
-tmp_path = create_dir(PATHS['tmp_path'])
+tmp_path = create_dir(PATHS['tmp_dir'])
 
 fmt = dict(AREA=area, YEAR=year, END_YEAR=year, BASE_YEAR=year)
 
-shp_file = PATHS['shp_file'].format(**fmt)
+shp_file = PATHS['aio_shp_path'].format(**fmt)
 lulc_map = PATHS['lulc_path'].format(**fmt)
 bv_table = PATHS['biotic_value_table'].format(**fmt)
-bv_map_name = PATHS.get('bv_map_file', 'map_biotic_value_{AREA}_{YEAR}.tif').format(**fmt)
-bv_final_name = PATHS.get('bv_final_map_file', 'map_biotic_value_final_{AREA}_{YEAR}.tif').format(**fmt)
+bv_map_name = PATHS['bv_map_file'].format(**fmt)
+bv_final_name = PATHS['bv_final_map_file'].format(**fmt)
 
 # Condição (weights): ano base usa o mapa do ano base, senão o do ano final
 if year == DATA['base_year_compare']:

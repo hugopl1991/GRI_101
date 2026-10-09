@@ -127,23 +127,26 @@ lulc_file = PATHS['lulc_path']
 # sec_veg_file = config['Paths']['sec_veg_map_file']
 bioma_file = PATHS['bioma_map_file']
 area_file = PATHS['area_map_file']
-state_shape_file = PATHS['shp_path'].format(AREA=area)
+state_shape_file = PATHS['state_shp_path'].format(AREA=area)
+shp_file = PATHS['aio_shp_path'].format(AREA=area)
 
 # edge_map_file = config['Paths']['edge_map_file']
 # fire_map_file = config['Paths']['fire_map_file']
-condition_map_file_base = PATHS['condition_map_file_base'].format(BASE_YEAR=base_year)
-condition_map_file_end = PATHS['condition_map_file_end'].format(END_YEAR=end_year)
+condition_map_file_base = PATHS['condition_map_file_base']
+condition_map_file_end = PATHS['condition_map_file_end']
 
-opunit_id_map_file = PATHS['opunit_id_map_file'].format(AREA=area)
+opunit_id_map_file = PATHS['opunit_id_map_file']
 
 #Arquivo csv contendo os IDs de Opunit
 opunit_id_csv_file = PATHS['opunit_id_csv_file']
 opunit_metadata_file = PATHS['opunit_metadata_file']
 legendas_file = PATHS['legendas_file']
 
-shp_file = PATHS['shp_file'].format(AREA=area)
+#Arquivos de saida
+file_table_comparison = PATHS['file_table_comparison'].format(AREA=area)
+file_table_comparison_csv = PATHS['file_table_comparison_csv'].format(AREA=area)
 
-tmp_path = PATHS['tmp_path']
+tmp_path = PATHS['tmp_dir']
 out_path = PATHS['out_dir']
 
 tmp_path = create_dir(tmp_path)
@@ -380,5 +383,5 @@ combinacoes_unicas[f'Condicao_{end_year}'] = combinacoes_unicas[f'Condicao_{end_
 print(combinacoes_unicas)
 print(combinacoes_unicas['Qtd_pixels'].sum())
 print(combinacoes_unicas['Area m2'].sum())
-combinacoes_unicas.to_csv(f'{out_path}/lulc_condicao_legenda_{area}.csv',index=False)
-combinacoes_unicas.to_excel(f'{out_path}/lulc_condicao_legenda_{area}.xlsx',index=False)
+combinacoes_unicas.to_csv(f'{out_path}/{file_table_comparison_csv}',index=False)
+combinacoes_unicas.to_excel(f'{out_path}/{file_table_comparison}',index=False)
