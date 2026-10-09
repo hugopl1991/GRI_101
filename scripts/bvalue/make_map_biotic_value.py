@@ -91,7 +91,7 @@ if band_lulc.shape != band_cond.shape:
 sec_veg_mask = None
 sec_veg_values = None
 if DATA.get('secondary_vegetation_mask', True):
-    sec_veg_weight = PATHS['sec_veg_weight_map_file'].format(**fmt)
+    sec_veg_weight = f"{out_path}/{PATHS['sec_veg_weight_map_file'].format(**fmt)}"
     sec_veg_weight = clip_raster(raster_path=sec_veg_weight, shp_path=shp_file,
                                  tmp_path=tmp_path, all_touched=all_touched)
     band_sec, nd_sec = get_raster_band(sec_veg_weight)
