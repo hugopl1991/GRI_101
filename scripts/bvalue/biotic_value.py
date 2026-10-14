@@ -17,7 +17,7 @@ def load_biotic_coefficients(path: str) -> dict[int, float]:
     if not table_path.is_file():
         raise FileNotFoundError(f"Tabela de BV não encontrada: {table_path}")
 
-    table = pd.read_csv(table_path, sep=None, engine="python")
+    table = pd.read_csv(table_path, sep=",", engine="python")
     table = table.rename(columns={"id_class": "mapbiomas_class"})
     missing = {"mapbiomas_class", "bv"} - set(table.columns)
     if missing:
