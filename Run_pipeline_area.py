@@ -1,4 +1,8 @@
-# pip install ruamel.yaml -- para preservar formatação/comentários é melhor do que reescrever o YAML com pyyaml puro
+"""
+Necessario instalar ruamel.yaml para preservar a formatação e comentários do config.yaml.
+pip install ruamel.yaml -- para preservar a formatação/comentários.
+Necessario Docker ambiente: docker compose v2.
+"""
 
 import argparse
 import hashlib
@@ -9,12 +13,12 @@ from pathlib import Path
 from ruamel.yaml import YAML
 
 CONFIG_FILE = 'config.yaml'  # Arquivo de configuração
-DEFAULT_BASE_YEAR = 2020     # Ano base do processamento
-DEFAULT_END_YEAR = 2024      # Ano final do processamento
+DEFAULT_BASE_YEAR = 2020     # Ano base do processamento da pipeline
+DEFAULT_END_YEAR = 2024      # Ano final do processamento da pipeline
 DEFAULT_AREA = "PA"          # Estado de interesse - Ex: PA
 
-BUILD_INPUT_FILES = ['Dockerfile', 'requirements.txt']
-BUILD_HASH_FILE = '.build_hash'
+BUILD_INPUT_FILES = ['Dockerfile', 'requirements.txt']  # Arquivos que determinam se a imagem precisa ser reconstruída
+BUILD_HASH_FILE = '.build_hash'                         # Arquivo que armazena o hash do último build bem-sucedido
 
 yaml = YAML()
 yaml.preserve_quotes = True

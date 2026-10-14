@@ -1,5 +1,6 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Pipeline Sequencial: Veg_sec -> Down -> Burn -> Queimadas -> Borda
+# Pipeline Sequencial: Veg_sec_weight -> Burn_freq -> Burn_weight -> 
+#                     -> Edge_weight -> Com_weights -> Biotic_Value
 # ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -19,9 +20,9 @@ services:
     command: ["python3", "scripts/vegetation/veg_sec_weight.py"]
     restart: "no"
 
-  npi_burn:
+  npi_burn_freq:
     image: npi-geo:latest
-    container_name: npi_burn
+    container_name: npi_burn_freq
     volumes:
       - ./:/app:delegated
     working_dir: /app
@@ -33,9 +34,9 @@ services:
       veg-sec-weight:
         condition: service_completed_successfully
 
-  npi_queimadas:
+  npi_burn_weight:
     image: npi-geo:latest
-    container_name: npi_queimadas
+    container_name: npi_burn_weight
     volumes:
       - ./:/app:delegated
     working_dir: /app
@@ -44,12 +45,12 @@ services:
     command: ["python3", "scripts/burn/burn_weight.py"]
     restart: "no"
     depends_on:
-      npi_burn:
+      npi_burn_freq:
         condition: service_completed_successfully
 
-  npi_borda:
+  npi_edge_weights:
     image: npi-geo:latest
-    container_name: npi_borda
+    container_name: npi_edge_weights
     volumes:
       - ./:/app:delegated
     working_dir: /app
@@ -58,12 +59,12 @@ services:
     command: ["python3", "scripts/edge/edge_weight.py"]
     restart: "no"
     depends_on:
-      npi_queimadas:
+      npi_burn_weight:
         condition: service_completed_successfully
 
-  npi_weights:
+  npi_com_weights:
     image: npi-geo:latest
-    container_name: npi_weights
+    container_name: npi_com_weights
     volumes:
       - ./:/app:delegated
     working_dir: /app
@@ -72,7 +73,7 @@ services:
     command: ["python3", "scripts/weights/make_map_weights.py"]
     restart: "no"
     depends_on:
-      npi_borda:
+      npi_edge_weights:
         condition: service_completed_successfully
 
   npi_biotic_value:
@@ -86,5 +87,5 @@ services:
     command: ["python3", "scripts/bvalue/make_map_biotic_value.py"]
     restart: "no"
     depends_on:
-      npi_weights:
+      npi_com_weights:
         condition: service_completed_successfully    
