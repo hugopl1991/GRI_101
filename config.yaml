@@ -29,10 +29,10 @@ Paths:
   lulc_mask_temp: "mapbiomas_{AREA}_{YEAR}_temp.tif" # Caminho para o arquivo raster de uso e cobertura da terra (LULC) temporário-(OBRIGATORIO).
   bv_map_file: "map_biotic_value_{AREA}_{YEAR}.tif"                   # Caminho para o arquivo raster de BV values -(OBRIGATORIO).
   bv_final_map_file: "map_biotic_value_final_{AREA}_{YEAR}.tif"       # Caminho para o arquivo raster de BV values final -(OBRIGATORIO).
-  biotic_value_table: "inputs/Planilhas/mapbiomas_id_bv.txt"          # Tabela MapBiomas -> BV (colunas id_class,bv).
+  biotic_value_table: "inputs/Planilhas/mapbiomas_id_bv.csv"          # Tabela MapBiomas -> BV (colunas id_class,bv).
   rad_shape_file: "inputs/Shapes_rad/sup24_v12_PA.shp"                # Único shape RAD; rasterizado no grid do MapBiomas.
   milhao_map_file_base: output/map_weights_milhao_{BASE_YEAR}.tif     # Caminho para o mapa de condicao ano base-(OBRIGATORIO).
-  milhao_map_file_end: output/map_weights_milhao_{END_YEAR}.tif       # Caminho para o mapa de condicao ano final-(OBRIGATORIO).  
+  milhao_map_file_end: output/map_weights_milhao_{END_YEAR}.tif       # Caminho para o mapa de condicao ano final-(OBRIGATORIO).
   # script de condicoes do ecossistema
   fito_map_file: "inputs/Fitofisionomia/Brasil_vege_areaWGS84.shp"    # Caminho para o arquivo shapefile das fitofisionomias-(OBRIGATORIO).
   bioma_map_file: "inputs_indicadores/inputs/Biomas/{BIOMA}.shp"      # Caminho para o shape de biomas-(OBRIGATORIO).
@@ -95,7 +95,7 @@ Data:
   axis_min_bv: 1                # Valor mínimo da escala do raster BV.
   axis_max_bv: 100              # Valor máximo da escala do raster BV.  
   rad_bv_value: 0.2083          # Valor do BV para a área de RAD (0-1) - usado para o cálculo do BV final.
-  condition_scale: 1000000.0        # Valor da escala do raster de condição (0-100).
+  condition_scale: 1000000.0        # Valor da escala do raster de condição (0-1.000.000).
   secondary_vegetation_mask: true # Se True, aplica máscara de vegetação secundária no cálculo do BV final.
   lulc_nodata_classes: [0]        # Classes MapBiomas sem dados, não valoradas.
   # script de comparacao de condicoes
