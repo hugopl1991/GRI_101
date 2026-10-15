@@ -19,7 +19,7 @@ class BioticValueTests(unittest.TestCase):
             table_path = Path(temp_dir) / "bv.csv"
             pd.DataFrame(
                 {"id_class": [3, 49, 50, 75, 4], "bv": [0.0, None, "None", "", 1.0]}
-            ).to_csv(table_path, index=False)
+            ).to_csv(table_path, index=False, sep=";")
 
             self.assertEqual(
                 load_biotic_coefficients(str(table_path)),
@@ -40,9 +40,9 @@ class BioticValueTests(unittest.TestCase):
         np.testing.assert_allclose(bv, [[1, 0, 0, 100]])
 
     def test_penalizes_by_condition_and_then_overrides_valid_rad_pixels(self):
-        bv = np.array([[50.5, 80.2, 30.0, 0.0]], dtype=np.float32)
-        valid = np.array([[True, True, True, False]])
-        condition = np.array([[50, 100, 0, 50]])
+        bv = np.array([[50.5, 80.2, 30.0, 40.0, 60.0, 70.0]], dtype=np.float32)
+        valid = np.array([[True, True, True, True, True, False]])
+        condition = np.array([[50, 100, 0, 0, 0, 50]])
 
         final = apply_condition(
             bv,
@@ -51,19 +51,28 @@ class BioticValueTests(unittest.TestCase):
             condition_nodata=0,
             condition_scale=100,
             nodata_bv=0,
-            min_value=1,
-            max_value=100,
         )
         final = apply_rad_value(
             final,
-            valid,
-            np.array([[True, False, True, True]]),
+            np.array([[True, False, False, False, True, True]]),
             rad_value=20.83,
             min_value=1,
             max_value=100,
         )
 
-        np.testing.assert_allclose(final, [[20.83, 80.2, 20.83, 0]])
+        np.testing.assert_allclose(final, [[20.83, 80.2, 30, 40, 20.83, 20.83]])
+
+    def test_keeps_unrounded_product_for_nonzero_condition(self):
+        result = apply_condition(
+            np.array([[50.5]], dtype=np.float32),
+            np.array([[33]], dtype=np.uint8),
+            valid=np.array([[True]]),
+            condition_nodata=0,
+            condition_scale=100,
+            nodata_bv=0,
+        )
+
+        np.testing.assert_allclose(result, [[16.665],], rtol=1e-6)
 
 
 if __name__ == "__main__":

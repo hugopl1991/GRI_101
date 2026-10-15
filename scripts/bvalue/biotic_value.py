@@ -95,53 +95,55 @@ def apply_condition(
     condition_nodata: int | float | None,
     condition_scale: float,
     nodata_bv: int | float,
-    min_value: int,
-    max_value: int,
 ) -> np.ndarray:
-    """Calcula BVfinal = BV x condição/100 e mantém NoData se faltar algum dado."""
+    """Multiplica BV pela condição e repõe BV onde a condição é NoData."""
     if bv.shape != condition.shape or bv.shape != valid.shape:
         raise ValueError("BV, condição e máscara de validade precisam ter a mesma dimensão.")
     if not np.isfinite(condition_scale) or condition_scale <= 0:
         raise ValueError("condition_scale deve ser maior que zero.")
 
-    condition_valid = np.isfinite(condition)
+    condition_finite = np.isfinite(condition)
+    condition_nodata_mask = np.zeros(condition.shape, dtype=bool)
     if condition_nodata is not None:
-        condition_valid &= condition != condition_nodata
+        condition_nodata_mask = condition_finite & (condition == condition_nodata)
 
     output = np.full(bv.shape, nodata_bv, dtype=np.float32)
 
-    usable = valid & condition_valid
-    factor = np.clip(condition[usable].astype(np.float32) / condition_scale, 0.0, 1.0)
-    output[usable] = np.clip(bv[usable] * factor, min_value, max_value)
+    usable = valid & condition_finite
+    output[usable] = (
+        bv[usable] * condition[usable].astype(np.float32) / condition_scale
+    )
+
+    preserve_bv = valid & condition_nodata_mask
+    output[preserve_bv] = bv[preserve_bv]
     return output
 
 
 def apply_rad_value(
     result: np.ndarray,
-    valid: np.ndarray,
     rad_mask: np.ndarray,
     *,
     rad_value: float,
     min_value: int,
     max_value: int,
 ) -> np.ndarray:
-    """Substitui o BV penalizado pelo valor fixo de RAD, sem preencher NoData."""
-    if result.shape != valid.shape or result.shape != rad_mask.shape:
-        raise ValueError("Resultado, máscara de validade e máscara de RAD precisam ter a mesma dimensão.")
+    """Reclassifica todos os pixels da máscara RAD com o valor fixo de RAD."""
+    if result.shape != rad_mask.shape:
+        raise ValueError("Resultado e máscara de RAD precisam ter a mesma dimensão.")
     if not np.isfinite(rad_value) or not min_value <= rad_value <= max_value:
         raise ValueError(f"BV de RAD deve estar no intervalo {min_value}-{max_value}.")
-    result[valid & rad_mask] = rad_value
+    result[rad_mask] = rad_value
     return result
 
 
 def write_raster(path: str, template: str, data: np.ndarray, description: str, nodata_bv: int | float,) -> str:
-    """Escreve um raster int8 (nodata = 0) usando o georreferenciamento do template."""
+    """Escreve um raster float32 (nodata = 0) usando o georreferenciamento do template."""
     output_path = Path(path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with rasterio.open(template) as source:
         profile = source.profile.copy()
-    profile.update(dtype="int8", count=1, nodata=nodata_bv, compress="lzw")
+    profile.update(dtype="float32", count=1, nodata=nodata_bv, compress="lzw")
     with rasterio.open(output_path, "w", **profile) as dest:
         dest.set_band_description(1, description)
-        dest.write(data.astype(np.int8, copy=False), 1)
+        dest.write(data.astype(np.float32, copy=False), 1)
     return str(output_path)

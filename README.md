@@ -156,7 +156,7 @@ Os diagramas do fluxo estão em `docs/fluxograma/`.
 
 O mapa de BV reclassifica os valores da tabela MapBiomas (BV entre 0 e 1) linearmente para a escala 1-100. Classes sem BV definido devem ter a célula `bv` vazia ou conter `None`; elas e a classe MapBiomas 0 são gravadas como NoData (0), sem impedir o processamento das demais classes. Uma célula vazia é a forma recomendada para representar valor ausente em CSV.
 
-O BV por classe é multiplicado pelo raster de condição `map_weights_100_{YEAR}.tif`, normalizado por 100. Em seguida, os pixels válidos dentro do shape RAD recebem o valor fixo configurado em `rad_bv_value` (20,83); classes sem BV continuam como NoData. Os dois rasters de BV são gravados em float32 para preservar valores decimais.
+O BV por classe é multiplicado pelo raster de condição `map_weights_100_{YEAR}.tif` e dividido por 100, sem arredondamento ou limitação do produto. Onde a condição é NoData (valor 0), o mapa final mantém o valor original de BV. Por último, todos os pixels dentro do shape RAD são reclassificados para o valor fixo `rad_bv_value` (20,83). Os rasters são gravados em float32 para preservar valores decimais.
 
 ## Requisitos
 

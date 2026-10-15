@@ -107,21 +107,21 @@ bv, valid = map_biotic_value(
     min_value=vmin,
 )
 
-# Multiplica o BV por classe pelo mapa de condição map_weights_100 (escala 1-100)
+# 1. Multiplica BV por condição; 2. repõe BV onde condição é NoData (0).
 bv_map = bv.copy()
-bv_final = apply_condition(bv, band_cond, valid=valid,
+bv_final = apply_condition(bv_map, band_cond, valid=valid,
                            condition_nodata=nd_cond, condition_scale=condition_scale, 
-                           nodata_bv=nodata_bv, max_value=vmax, min_value=vmin
+                           nodata_bv=nodata_bv
 )
 
-# RAD substitui o valor já penalizado; classes sem BV permanecem NoData
+# Após multiplicação e reposição dos pixels com condição NoData, reclassifica RAD
 if rad_mask is not None:
     bv_final = apply_rad_value(
-        bv_final, valid, rad_mask, rad_value=rad_bv_value, min_value=vmin, max_value=vmax
+        bv_final, rad_mask, rad_value=rad_bv_value, min_value=vmin, max_value=vmax
     )
 
 # =============================================================================
-# SAÍDAS (float32, 1-100, nodata = 0)
+# SAÍDAS float32; NoData = 0
 # =============================================================================
 write_raster(f"{out_path}/{bv_map_name}", lulc_map, bv_map,
              'Valor biotico por classe MapBiomas (1-100)', nodata_bv=nodata_bv
