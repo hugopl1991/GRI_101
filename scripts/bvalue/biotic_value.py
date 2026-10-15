@@ -1,7 +1,6 @@
 """Reclassificação de MapBiomas para valor biótico (BV) e aplicação da condição (weights).
 
-Convenção de saída (igual ao map_weights_100): uint8, valores válidos de 1 a 100,
-nodata = 0.
+Convenção de saída: float32, valores válidos de 1 a 100, nodata = 0.
 """
 
 from pathlib import Path
@@ -12,36 +11,47 @@ import rasterio
 
 
 def load_biotic_coefficients(path: str) -> dict[int, float]:
-    """Carrega a tabela MapBiomas -> BV (colunas id_class,bv ou mapbiomas_class,bv)."""
+    """Carrega as classes com BV definido na tabela MapBiomas -> BV."""
     table_path = Path(path)
     if not table_path.is_file():
         raise FileNotFoundError(f"Tabela de BV não encontrada: {table_path}")
 
-    table = pd.read_csv(table_path, sep=",", engine="python")
+    table = pd.read_csv(table_path, sep=";", engine="python")
     table = table.rename(columns={"id_class": "mapbiomas_class"})
     missing = {"mapbiomas_class", "bv"} - set(table.columns)
     if missing:
         raise ValueError(f"Tabela de BV sem as colunas: {', '.join(sorted(missing))}")
 
     classes = pd.to_numeric(table["mapbiomas_class"], errors="coerce")
-    values = pd.to_numeric(table["bv"], errors="coerce")
-    if classes.isna().any() or values.isna().any() or not np.isfinite(values).all():
-        raise ValueError("Tabela de BV contém classe ou valor não numérico.")
-    if (values < 0).any():
-        raise ValueError("Tabela de BV contém valores negativos.")
+    raw_values = table["bv"]
+    normalized_values = raw_values.astype("string").str.strip().str.casefold()
+    missing_values = raw_values.isna() | normalized_values.isin({"", "none"})
+    values = pd.to_numeric(raw_values.mask(missing_values), errors="coerce")
+    if classes.isna().any() or not np.equal(classes, np.floor(classes)).all():
+        raise ValueError("Tabela de BV contém classe não numérica ou não inteira.")
+    if (values.isna() & ~missing_values).any():
+        raise ValueError("Tabela de BV contém valor não numérico.")
+    present_values = values.dropna()
+    if not np.isfinite(present_values).all():
+        raise ValueError("Tabela de BV contém valores não finitos.")
+    if ((present_values < 0) | (present_values > 1)).any():
+        raise ValueError("Valores de BV devem estar no intervalo 0-1.")
     if classes.duplicated().any():
         raise ValueError(
             f"Classes duplicadas na tabela de BV: {sorted(classes[classes.duplicated()].unique())}"
         )
 
-    return dict(zip(classes.astype(int), values.astype(float)))
+    mapped = values.notna()
+    return dict(zip(classes[mapped].astype(int), values[mapped].astype(float)))
 
 
-def _scale_value(value: float, scale: float, max_value: int) -> int:
-    """Converte BV (0-1) para a escala 0-100 em inteiro."""
-    scaled = int(np.rint(value * scale))
-    if not 0 <= scaled <= max_value:
-        raise ValueError(f"Valor de BV fora do intervalo 0-{max_value}: {value} x {scale} = {scaled}")
+def _scale_value(value: float, min_value: int, max_value: int) -> float:
+    """Reescala BV linearmente de 0-1 para a escala metodológica min-max."""
+    if not 0 <= value <= 1:
+        raise ValueError(f"Valor de BV fora do intervalo 0-1: {value}")
+    scaled = min_value + value * (max_value - min_value)
+    if not min_value <= scaled <= max_value:
+        raise ValueError(f"Valor de BV fora do intervalo {min_value}-{max_value}: {scaled}")
     return scaled
 
 
@@ -51,43 +61,29 @@ def map_biotic_value(
     *,
     lulc_nodata: int | float | None,
     nodata_classes: set[int] | None = None,
-    rad_mask: np.ndarray | None = None,
-    rad_value: float,
-    scale: float,
     nodata_bv: int | float,
     max_value: int,
     min_value: int,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Reclassifica o MapBiomas para BV (1-100).
 
-    Retorna (bv, valid): bv em uint8 (0 onde não há dado) e a máscara de pixels válidos.
+    Retorna (bv, valid): BV em float32 (0 onde não há dado) e a máscara de pixels válidos.
     """
-    if not np.isfinite(scale) or scale <= 0:
-        raise ValueError("scale deve ser maior que zero.")
-
     valid = np.ones(lulc.shape, dtype=bool)
     if lulc_nodata is not None:
         valid &= lulc != lulc_nodata
-    if nodata_classes:
-        valid &= ~np.isin(lulc, list(nodata_classes))
+    nodata_classes = set(nodata_classes or ()) | {0}
+    valid &= ~np.isin(lulc, list(nodata_classes))
 
-    bv = np.zeros(lulc.shape, dtype=np.uint8)
+    bv = np.full(lulc.shape, nodata_bv, dtype=np.float32)
     mapped = np.zeros(lulc.shape, dtype=bool)
     for class_id, value in coefficients.items():
         pixels = lulc == class_id
-        bv[pixels] = _scale_value(value, scale, max_value)
+        bv[pixels] = _scale_value(value, min_value, max_value)
         mapped |= pixels
     valid &= mapped
 
-    # RAD sobrescreve o BV por classe e é sempre válido
-    if rad_mask is not None:
-        if rad_mask.shape != lulc.shape:
-            raise ValueError("Máscara de RAD não possui a mesma dimensão do MapBiomas.")
-        bv[rad_mask] = _scale_value(rad_value, scale, max_value)
-        valid |= rad_mask
-
     bv[valid] = np.clip(bv[valid], min_value, max_value)
-    bv[~valid] = nodata_bv
     return bv, valid
 
 
@@ -102,66 +98,50 @@ def apply_condition(
     min_value: int,
     max_value: int,
 ) -> np.ndarray:
-    """BVfinal = BV x condição/100 (1-100), mantendo o BV onde a condição está ausente."""
+    """Calcula BVfinal = BV x condição/100 e mantém NoData se faltar algum dado."""
     if bv.shape != condition.shape or bv.shape != valid.shape:
         raise ValueError("BV, condição e máscara de validade precisam ter a mesma dimensão.")
     if not np.isfinite(condition_scale) or condition_scale <= 0:
         raise ValueError("condition_scale deve ser maior que zero.")
 
+    condition_valid = np.isfinite(condition)
     if condition_nodata is not None:
-        condition_valid = condition != condition_nodata
-    else:
-        condition_valid = np.ones(condition.shape, dtype=bool)
+        condition_valid &= condition != condition_nodata
 
-    output = np.full(bv.shape, nodata_bv, dtype=np.uint8)
+    output = np.full(bv.shape, nodata_bv, dtype=np.float32)
 
     usable = valid & condition_valid
-    without_condition = valid & ~condition_valid
-    output[without_condition] = bv[without_condition]
-
     factor = np.clip(condition[usable].astype(np.float32) / condition_scale, 0.0, 1.0)
-    output[usable] = np.clip(np.rint(bv[usable] * factor), min_value, max_value).astype(np.uint8)
+    output[usable] = np.clip(bv[usable] * factor, min_value, max_value)
     return output
 
 
-def preserve_secondary_vegetation_values(
+def apply_rad_value(
     result: np.ndarray,
-    condition: np.ndarray,
-    secondary_values: np.ndarray,
-    mask: np.ndarray,
+    valid: np.ndarray,
+    rad_mask: np.ndarray,
     *,
-    condition_nodata: int | float | None,
+    rad_value: float,
     min_value: int,
     max_value: int,
 ) -> np.ndarray:
-    """Usa os pesos de vegetação secundária (1-100) onde a condição não tem valor."""
-    if (
-        result.shape != condition.shape
-        or result.shape != secondary_values.shape
-        or result.shape != mask.shape
-    ):
-        raise ValueError(
-            "Resultado, condição, valores de vegetação secundária e máscara "
-            "precisam ter a mesma dimensão."
-        )
-    if condition_nodata is not None:
-        condition_valid = condition != condition_nodata
-    else:
-        condition_valid = np.ones(condition.shape, dtype=bool)
-
-    copy_pixels = mask & ~condition_valid
-    result[copy_pixels] = np.clip(secondary_values[copy_pixels], min_value, max_value).astype(np.uint8)
+    """Substitui o BV penalizado pelo valor fixo de RAD, sem preencher NoData."""
+    if result.shape != valid.shape or result.shape != rad_mask.shape:
+        raise ValueError("Resultado, máscara de validade e máscara de RAD precisam ter a mesma dimensão.")
+    if not np.isfinite(rad_value) or not min_value <= rad_value <= max_value:
+        raise ValueError(f"BV de RAD deve estar no intervalo {min_value}-{max_value}.")
+    result[valid & rad_mask] = rad_value
     return result
 
 
 def write_raster(path: str, template: str, data: np.ndarray, description: str, nodata_bv: int | float,) -> str:
-    """Escreve um raster uint8 (nodata = 0) usando o georreferenciamento do template."""
+    """Escreve um raster int8 (nodata = 0) usando o georreferenciamento do template."""
     output_path = Path(path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with rasterio.open(template) as source:
         profile = source.profile.copy()
-    profile.update(dtype="uint8", count=1, nodata=nodata_bv, compress="lzw")
+    profile.update(dtype="int8", count=1, nodata=nodata_bv, compress="lzw")
     with rasterio.open(output_path, "w", **profile) as dest:
         dest.set_band_description(1, description)
-        dest.write(data.astype(np.uint8, copy=False), 1)
+        dest.write(data.astype(np.int8, copy=False), 1)
     return str(output_path)
