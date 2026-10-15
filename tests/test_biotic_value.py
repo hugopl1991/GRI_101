@@ -37,10 +37,11 @@ class BioticValueTests(unittest.TestCase):
         )
 
         np.testing.assert_array_equal(valid, [[True, False, False, True]])
-        np.testing.assert_allclose(bv, [[1, 0, 0, 100]])
+        np.testing.assert_array_equal(bv, [[1, 0, 0, 100]])
+        self.assertEqual(bv.dtype, np.int8)
 
-    def test_penalizes_by_condition_and_then_overrides_valid_rad_pixels(self):
-        bv = np.array([[50.5, 80.2, 30.0, 40.0, 60.0, 70.0]], dtype=np.float32)
+    def test_int8_product_preserves_valid_pixels_and_reclassifies_rad(self):
+        bv = np.array([[50, 80, 30, 40, 60, 70]], dtype=np.int8)
         valid = np.array([[True, True, True, True, True, False]])
         condition = np.array([[50, 100, 0, 0, 0, 50]])
 
@@ -51,6 +52,8 @@ class BioticValueTests(unittest.TestCase):
             condition_nodata=0,
             condition_scale=100,
             nodata_bv=0,
+            min_value=1,
+            max_value=100,
         )
         final = apply_rad_value(
             final,
@@ -60,19 +63,23 @@ class BioticValueTests(unittest.TestCase):
             max_value=100,
         )
 
-        np.testing.assert_allclose(final, [[20.83, 80.2, 30, 40, 20.83, 20.83]])
+        np.testing.assert_array_equal(final, [[21, 80, 30, 40, 21, 21]])
+        self.assertEqual(final.dtype, np.int8)
+        self.assertTrue(np.all(final[valid] >= 1))
 
-    def test_keeps_unrounded_product_for_nonzero_condition(self):
+    def test_rounds_product_and_keeps_minimum_valid_value_above_nodata(self):
         result = apply_condition(
-            np.array([[50.5]], dtype=np.float32),
-            np.array([[33]], dtype=np.uint8),
-            valid=np.array([[True]]),
+            np.array([[50, 1]], dtype=np.int8),
+            np.array([[33, 1]], dtype=np.uint8),
+            valid=np.array([[True, True]]),
             condition_nodata=0,
             condition_scale=100,
             nodata_bv=0,
+            min_value=1,
+            max_value=100,
         )
 
-        np.testing.assert_allclose(result, [[16.665],], rtol=1e-6)
+        np.testing.assert_array_equal(result, [[17, 1]])
 
 
 if __name__ == "__main__":

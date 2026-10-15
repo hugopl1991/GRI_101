@@ -1,6 +1,6 @@
 """Reclassificação de MapBiomas para valor biótico (BV) e aplicação da condição (weights).
 
-Convenção de saída: float32, valores válidos de 1 a 100, nodata = 0.
+Convenção de saída: int8, valores válidos de 1 a 100, nodata = 0.
 """
 
 from pathlib import Path
@@ -67,7 +67,7 @@ def map_biotic_value(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Reclassifica o MapBiomas para BV (1-100).
 
-    Retorna (bv, valid): BV em float32 (0 onde não há dado) e a máscara de pixels válidos.
+    Retorna (bv, valid): BV em int8 (0 onde não há dado) e a máscara de pixels válidos.
     """
     valid = np.ones(lulc.shape, dtype=bool)
     if lulc_nodata is not None:
@@ -75,15 +75,15 @@ def map_biotic_value(
     nodata_classes = set(nodata_classes or ()) | {0}
     valid &= ~np.isin(lulc, list(nodata_classes))
 
-    bv = np.full(lulc.shape, nodata_bv, dtype=np.float32)
+    bv = np.full(lulc.shape, nodata_bv, dtype=np.int8)
     mapped = np.zeros(lulc.shape, dtype=bool)
     for class_id, value in coefficients.items():
         pixels = lulc == class_id
-        bv[pixels] = _scale_value(value, min_value, max_value)
+        bv[pixels] = np.floor(_scale_value(value, min_value, max_value) + 0.5)
         mapped |= pixels
     valid &= mapped
 
-    bv[valid] = np.clip(bv[valid], min_value, max_value)
+    bv[valid] = np.clip(bv[valid], min_value, max_value).astype(np.int8)
     return bv, valid
 
 
@@ -95,6 +95,8 @@ def apply_condition(
     condition_nodata: int | float | None,
     condition_scale: float,
     nodata_bv: int | float,
+    min_value: int,
+    max_value: int,
 ) -> np.ndarray:
     """Multiplica BV pela condição e repõe BV onde a condição é NoData."""
     if bv.shape != condition.shape or bv.shape != valid.shape:
@@ -107,12 +109,15 @@ def apply_condition(
     if condition_nodata is not None:
         condition_nodata_mask = condition_finite & (condition == condition_nodata)
 
-    output = np.full(bv.shape, nodata_bv, dtype=np.float32)
+    output = np.full(bv.shape, nodata_bv, dtype=np.int8)
 
     usable = valid & condition_finite
-    output[usable] = (
-        bv[usable] * condition[usable].astype(np.float32) / condition_scale
+    product = (
+        bv[usable].astype(np.float32)
+        * condition[usable].astype(np.float32)
+        / condition_scale
     )
+    output[usable] = np.clip(np.floor(product + 0.5), min_value, max_value).astype(np.int8)
 
     preserve_bv = valid & condition_nodata_mask
     output[preserve_bv] = bv[preserve_bv]
@@ -132,18 +137,18 @@ def apply_rad_value(
         raise ValueError("Resultado e máscara de RAD precisam ter a mesma dimensão.")
     if not np.isfinite(rad_value) or not min_value <= rad_value <= max_value:
         raise ValueError(f"BV de RAD deve estar no intervalo {min_value}-{max_value}.")
-    result[rad_mask] = rad_value
+    result[rad_mask] = int(np.floor(rad_value + 0.5))
     return result
 
 
 def write_raster(path: str, template: str, data: np.ndarray, description: str, nodata_bv: int | float,) -> str:
-    """Escreve um raster float32 (nodata = 0) usando o georreferenciamento do template."""
+    """Escreve um raster int8 (nodata = 0) usando o georreferenciamento do template."""
     output_path = Path(path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with rasterio.open(template) as source:
         profile = source.profile.copy()
-    profile.update(dtype="float32", count=1, nodata=nodata_bv, compress="lzw")
+    profile.update(dtype="int8", count=1, nodata=nodata_bv, compress="lzw")
     with rasterio.open(output_path, "w", **profile) as dest:
         dest.set_band_description(1, description)
-        dest.write(data.astype(np.float32, copy=False), 1)
+        dest.write(data.astype(np.int8, copy=False), 1)
     return str(output_path)

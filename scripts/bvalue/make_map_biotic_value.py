@@ -65,9 +65,9 @@ bv_final_name = PATHS['bv_final_map_file'].format(**fmt)
 
 # Condição (weights 1-100): seleciona o mapa do ano solicitado
 if year == DATA['base_year_compare']:
-    condition_map = PATHS['condition_map_file_base'].format(**fmt)
+    condition_map = PATHS['milhao_map_file_base'].format(**fmt)
 else:
-    condition_map = PATHS['condition_map_file_end'].format(**fmt)
+    condition_map = PATHS['milhao_map_file_end'].format(**fmt)
 
 # =============================================================================
 # RECORTE
@@ -111,7 +111,7 @@ bv, valid = map_biotic_value(
 bv_map = bv.copy()
 bv_final = apply_condition(bv_map, band_cond, valid=valid,
                            condition_nodata=nd_cond, condition_scale=condition_scale, 
-                           nodata_bv=nodata_bv
+                           nodata_bv=nodata_bv, min_value=vmin, max_value=vmax
 )
 
 # Após multiplicação e reposição dos pixels com condição NoData, reclassifica RAD
@@ -121,7 +121,7 @@ if rad_mask is not None:
     )
 
 # =============================================================================
-# SAÍDAS float32; NoData = 0
+# SAÍDAS int8; valores válidos 1-100, NoData = 0
 # =============================================================================
 write_raster(f"{out_path}/{bv_map_name}", lulc_map, bv_map,
              'Valor biotico por classe MapBiomas (1-100)', nodata_bv=nodata_bv
