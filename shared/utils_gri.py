@@ -216,7 +216,7 @@ def calcular_balanco(FUCA, antBase, antEnd, base_year, end_year):
 
 
 def calcular_balanco_bv(FUCA, antBase, antEnd, base_year, end_year):
-    """Calcula o balanço de BV por OpUnit/ReIBGE, com ganho e perda nas transições natural-antrópico."""
+    """Calcula o balanço de BV natural, incluindo variações dentro de áreas naturais."""
     col_bv_base = f'Soma_BV_base_{base_year}'
     col_bv_end = f'Soma_BV_end_{end_year}'
     missing_columns = [
@@ -252,23 +252,26 @@ def calcular_balanco_bv(FUCA, antBase, antEnd, base_year, end_year):
         .sum()
         .rename(columns={col_bv_end: bv_end_name})
     )
-    gain = (
-        data[~is_nat_base & is_nat_end]
-        .groupby(['OpUnit', 'ReIBGE'], as_index=False)[col_bv_end]
-        .sum()
-        .rename(columns={col_bv_end: 'Ganho'})
+    natural_both_years = is_nat_base & is_nat_end
+    bv_change = data[col_bv_end] - data[col_bv_base]
+    data['Ganho'] = np.where(
+        ~is_nat_base & is_nat_end,
+        data[col_bv_end],
+        np.where(natural_both_years, bv_change.clip(lower=0), 0),
     )
-    loss = (
-        data[is_nat_base & ~is_nat_end]
-        .groupby(['OpUnit', 'ReIBGE'], as_index=False)[col_bv_base]
+    data['Perda'] = np.where(
+        is_nat_base & ~is_nat_end,
+        data[col_bv_base],
+        np.where(natural_both_years, (-bv_change).clip(lower=0), 0),
+    )
+    gain_loss_by_class = (
+        data.groupby(['OpUnit', 'ReIBGE'], as_index=False)[['Ganho', 'Perda']]
         .sum()
-        .rename(columns={col_bv_base: 'Perda'})
     )
 
     balance_natural = (
         base_natural.merge(bv_base, on=['OpUnit', 'ReIBGE'], how='left')
-        .merge(gain, on=['OpUnit', 'ReIBGE'], how='left')
-        .merge(loss, on=['OpUnit', 'ReIBGE'], how='left')
+        .merge(gain_loss_by_class, on=['OpUnit', 'ReIBGE'], how='left')
         .merge(bv_end, on=['OpUnit', 'ReIBGE'], how='left')
         .fillna(0)
     )
