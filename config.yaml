@@ -36,8 +36,8 @@ Paths:
   # script de condicoes do ecossistema
   fito_map_file: "inputs/Fitofisionomia/Brasil_vege_areaWGS84.shp"    # Caminho para o arquivo shapefile das fitofisionomias-(OBRIGATORIO).
   bioma_map_file: "inputs_indicadores/inputs/Biomas/{BIOMA}.shp"      # Caminho para o shape de biomas-(OBRIGATORIO).
-  condition_map_file_base: output/map_weights_100_{BASE_YEAR}.tif     # Caminho para o mapa de condicao ano base-(OBRIGATORIO).
-  condition_map_file_end: output/map_weights_100_{END_YEAR}.tif       # Caminho para o mapa de condicao ano final-(OBRIGATORIO).
+  condition_map_file_base: map_weights_100_{BASE_YEAR}.tif     # Caminho para o mapa de condicao ano base-(OBRIGATORIO).
+  condition_map_file_end: map_weights_100_{END_YEAR}.tif       # Caminho para o mapa de condicao ano final-(OBRIGATORIO).
   area_map_file: "inputs/Mapa_Area/pxA_x10m2_sembuffer.tif"           # Caminho para o mapa de area-(OBRIGATORIO).
   opunit_id_csv_file: "inputs/Planilhas/OpUnit_ID_2025.csv"             # Arquivo csv contendo os IDs de cada unidade operacional-(OBRIGATORIO).
   opunit_id_map_file: "inputs/Mapas_OpUnit_2025/ADAimo_{AREA}_2025.tif" # Diretorio do mapa de IDs de cada unidade operacional-(OBRIGATORIO).
@@ -45,6 +45,8 @@ Paths:
   legendas_file: "inputs/Planilhas/Dicionario.xlsx"                     # Arquivo xlsx com as legendas de LULC, Fitofisionomia, Queimadas Pixels de Borda-(OBRIGATORIO).
   file_table_comparison: "lulc_condicao_legenda_{AREA}.xlsx"     # Tabela de comparação de LULC e Condição-(OBRIGATORIO).
   file_table_comparison_csv: "lulc_condicao_legenda_{AREA}.csv"  # Tabela de comparação de LULC e Condição-(OBRIGATORIO).
+  bv_final_map_file_base: "map_biotic_value_final_{AREA}_{BASE_YEAR}.tif" # Caminho para o arquivo raster de BV values final ano base -(OBRIGATORIO).
+  bv_final_map_file_end: "map_biotic_value_final_{AREA}_{END_YEAR}.tif"   # Caminho para o arquivo raster de BV values final ano final -(OBRIGATORIO).
   # script de GRI_106_107
   file_reclass_path: "inputs/Planilhas/Reclass_{AREA}.xlsx"            # Tabela de reclassificação de LULC e Condição-(OBRIGATORIO).
   output_g106: "Saida1016_{AREA}.csv"                           # Caminho para o arquivo CSV de saída do GRI 106-(OBRIGATORIO).
