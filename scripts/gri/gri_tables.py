@@ -1,11 +1,17 @@
 """
-Script para gerar as tabelas GRI 106ai e 107ai, bem como a tabela de balanço natural por ReIBGE.
+Script para gerar as tabelas GRI 106ai e 107ai, além dos balanços natural e de BV.
 Baseado no script matlab original, mas reescrito em Python para maior flexibilidade e integração com pandas.
 Funcao reclass_novo: ajuste na logica anterior para ser mais generalista quanto ao dados de entrada.
 """
 
 import yaml
-from shared.utils_gri import carregar_dados, reclass_novo, gerar_tabelas_intermediarias, calcular_balanco
+from shared.utils_gri import (
+    carregar_dados,
+    reclass_novo,
+    gerar_tabelas_intermediarias,
+    calcular_balanco,
+    calcular_balanco_bv,
+)
 
 def main():
     print("Iniciando processamento...")
@@ -37,6 +43,7 @@ def main():
     OUT_G107 = f"{OUT_DIR}/{PATHS['output_g107'].format(AREA=AREA)}"
     OUT_LULC_COND = f"{OUT_DIR}/{PATHS['output_lulc_cond'].format(AREA=AREA)}"
     OUT_BALANCE = f"{OUT_DIR}/{PATHS['output_balance'].format(AREA=AREA)}"
+    OUT_BV_BALANCE = f"{OUT_DIR}/{PATHS['output_bv_balance'].format(AREA=AREA)}"
     
     # 1. Carregar os dados (passando as variáveis parametrizadas)
     FUCA, Reclass_IBGE, Reclass_geral, Reclass_canga, Reclass_N4N5 = carregar_dados(
@@ -82,8 +89,20 @@ def main():
                         sep=SEP,
                         decimal=DECIMAL
                         )
-    
+
+    SaidaBalancoBV = calcular_balanco_bv(
+        FUCA, antBase, antEnd, BASE_YEAR, END_YEAR
+    )
+    SaidaBalancoBV.to_csv(
+        OUT_BV_BALANCE,
+        index=False,
+        float_format=FLOAT_FORMAT,
+        sep=SEP,
+        decimal=DECIMAL,
+    )
+
     print("Tabela de balanço gerada com sucesso.")
+    print(f"Tabela de balanço BV gerada: {OUT_BV_BALANCE}")
 
 if __name__ == "__main__":
     main()

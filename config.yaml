@@ -53,6 +53,7 @@ Paths:
   output_g107: "Saida1017b_{AREA}.csv"                          # Caminho para o arquivo CSV de saída do GRI 107-(OBRIGATORIO).
   output_lulc_cond: "lulc_condicao_reclass_{AREA}.csv"          # Caminho para o arquivo CSV de saída da tabela de LULC e Condição reclassificada-(OBRIGATORIO).
   output_balance: "Saida_balanco_natural_{AREA}.csv"            # Caminho para o arquivo CSV de saída do balanço natural-(OBRIGATORIO).
+  output_bv_balance: "Saida_balanco_BV_{AREA}.csv"              # Caminho para o arquivo CSV de saída do balanço de BV-(OBRIGATORIO).
 
 # =============================================================================
 # - VARIÁVEIS

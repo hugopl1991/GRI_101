@@ -213,3 +213,148 @@ def calcular_balanco(FUCA, antBase, antEnd, base_year, end_year):
     SaidaBalanco['ordClasse'] = SaidaBalanco['Classe'].map(ordem).fillna(1)
     
     return SaidaBalanco.sort_values(by=['OpUnit', 'ordClasse', 'Classe']).drop(columns=['ordClasse'])
+
+
+def calcular_balanco_bv(FUCA, antBase, antEnd, base_year, end_year):
+    """Calcula o balanço de BV por OpUnit/ReIBGE, com ganho e perda nas transições natural-antrópico."""
+    col_bv_base = f'Soma_BV_base_{base_year}'
+    col_bv_end = f'Soma_BV_end_{end_year}'
+    missing_columns = [
+        col for col in (col_bv_base, col_bv_end) if col not in FUCA.columns
+    ]
+    if missing_columns:
+        raise ValueError(
+            f'Tabela de comparação sem colunas BV necessárias: {", ".join(missing_columns)}'
+        )
+
+    data = FUCA.copy()
+    for column in (col_bv_base, col_bv_end):
+        data[column] = pd.to_numeric(data[column], errors='raise')
+        if data[column].isna().any() or not np.isfinite(data[column]).all():
+            raise ValueError(
+                f'A coluna {column} contém valores ausentes ou não finitos.'
+            )
+
+    is_nat_base, is_nat_end = ~antBase, ~antEnd
+    bv_base_name = f'BV_{base_year}'
+    bv_end_name = f'BV_{end_year}'
+
+    base_natural = data[['OpUnit', 'ReIBGE']].drop_duplicates()
+    bv_base = (
+        data[is_nat_base]
+        .groupby(['OpUnit', 'ReIBGE'], as_index=False)[col_bv_base]
+        .sum()
+        .rename(columns={col_bv_base: bv_base_name})
+    )
+    bv_end = (
+        data[is_nat_end]
+        .groupby(['OpUnit', 'ReIBGE'], as_index=False)[col_bv_end]
+        .sum()
+        .rename(columns={col_bv_end: bv_end_name})
+    )
+    gain = (
+        data[~is_nat_base & is_nat_end]
+        .groupby(['OpUnit', 'ReIBGE'], as_index=False)[col_bv_end]
+        .sum()
+        .rename(columns={col_bv_end: 'Ganho'})
+    )
+    loss = (
+        data[is_nat_base & ~is_nat_end]
+        .groupby(['OpUnit', 'ReIBGE'], as_index=False)[col_bv_base]
+        .sum()
+        .rename(columns={col_bv_base: 'Perda'})
+    )
+
+    balance_natural = (
+        base_natural.merge(bv_base, on=['OpUnit', 'ReIBGE'], how='left')
+        .merge(gain, on=['OpUnit', 'ReIBGE'], how='left')
+        .merge(loss, on=['OpUnit', 'ReIBGE'], how='left')
+        .merge(bv_end, on=['OpUnit', 'ReIBGE'], how='left')
+        .fillna(0)
+    )
+    balance_natural['Ganho_pct'] = np.where(
+        balance_natural[bv_base_name] > 0,
+        balance_natural['Ganho'] / balance_natural[bv_base_name],
+        0,
+    )
+    balance_natural['Perda_pct'] = np.where(
+        balance_natural[bv_base_name] > 0,
+        balance_natural['Perda'] / balance_natural[bv_base_name],
+        0,
+    )
+    ibge_text = balance_natural['ReIBGE'].astype(str).str.strip().str.lower()
+    natural_classes = ~ibge_text.isin(['antrópico', 'total']) & ibge_text.ne('')
+    balance_natural = balance_natural[natural_classes].copy()
+
+    base_opunits = data[['OpUnit']].drop_duplicates()
+    bv_anthropic_base = (
+        data[~is_nat_base]
+        .groupby('OpUnit', as_index=False)[col_bv_base]
+        .sum()
+        .rename(columns={col_bv_base: bv_base_name})
+    )
+    bv_anthropic_end = (
+        data[~is_nat_end]
+        .groupby('OpUnit', as_index=False)[col_bv_end]
+        .sum()
+        .rename(columns={col_bv_end: bv_end_name})
+    )
+    balance_anthropic = (
+        base_opunits.merge(bv_anthropic_base, on='OpUnit', how='left')
+        .merge(bv_anthropic_end, on='OpUnit', how='left')
+        .fillna(0)
+    )
+    balance_anthropic = balance_anthropic.assign(
+        ReIBGE='Antrópico',
+        Ganho=0.0,
+        Ganho_pct=np.nan,
+        Perda=0.0,
+        Perda_pct=np.nan,
+    )
+
+    balance_total = (
+        data.groupby('OpUnit', as_index=False)[[col_bv_base, col_bv_end]]
+        .sum()
+        .rename(columns={col_bv_base: bv_base_name, col_bv_end: bv_end_name})
+    )
+    total_gain = balance_natural.groupby('OpUnit', as_index=False)['Ganho'].sum()
+    total_loss = balance_natural.groupby('OpUnit', as_index=False)['Perda'].sum()
+    balance_total = (
+        balance_total.merge(total_gain, on='OpUnit', how='left')
+        .merge(total_loss, on='OpUnit', how='left')
+        .fillna(0)
+    )
+    balance_total['Ganho_pct'] = np.where(
+        balance_total[bv_base_name] > 0,
+        balance_total['Ganho'] / balance_total[bv_base_name],
+        0,
+    )
+    balance_total['Perda_pct'] = np.where(
+        balance_total[bv_base_name] > 0,
+        balance_total['Perda'] / balance_total[bv_base_name],
+        0,
+    )
+    balance_total['ReIBGE'] = 'Total'
+
+    rename_columns = {'ReIBGE': 'Classe'}
+    columns_order = [
+        'OpUnit',
+        'Classe',
+        bv_base_name,
+        'Ganho',
+        'Ganho_pct',
+        'Perda',
+        'Perda_pct',
+        bv_end_name,
+    ]
+    frames = [
+        frame.rename(columns=rename_columns)
+        for frame in (balance_natural, balance_anthropic, balance_total)
+    ]
+    output = pd.concat(frames, ignore_index=True)[columns_order]
+    class_order = {'Antrópico': 2, 'Total': 3}
+    output['ordClasse'] = output['Classe'].map(class_order).fillna(1)
+
+    return output.sort_values(
+        by=['OpUnit', 'ordClasse', 'Classe']
+    ).drop(columns=['ordClasse'])
