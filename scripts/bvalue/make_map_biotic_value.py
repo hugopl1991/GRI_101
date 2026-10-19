@@ -65,9 +65,9 @@ bv_final_name = PATHS['bv_final_map_file'].format(**fmt)
 
 # Condição (weights 1-100): seleciona o mapa do ano solicitado
 if year == DATA['base_year_compare']:
-    condition_map = PATHS['milhao_map_file_base'].format(**fmt)
+    condition_map = (f"{out_path}/{PATHS['milhao_map_file_base'].format(**fmt)}")
 else:
-    condition_map = PATHS['milhao_map_file_end'].format(**fmt)
+    condition_map = (f"{out_path}/{PATHS['milhao_map_file_end'].format(**fmt)}") 
 
 # =============================================================================
 # RECORTE
