@@ -7,6 +7,7 @@ import sys
 import yaml
 import pandas as pd
 import numpy as np
+import rasterio
 import rasterio.features
 from shapely.geometry import shape, box
 import warnings
@@ -141,6 +142,8 @@ condition_map_file_base = PATHS['condition_map_file_base']
 condition_map_file_end = PATHS['condition_map_file_end']
 
 opunit_id_map_file = PATHS['opunit_id_map_file']
+bv_final_map_file_base = PATHS['bv_final_map_file_base']
+bv_final_map_file_end = PATHS['bv_final_map_file_end']
 
 #Arquivo csv contendo os IDs de Opunit
 opunit_id_csv_file = PATHS['opunit_id_csv_file']
@@ -195,13 +198,17 @@ area_raster = clip_raster(raster_path=area_raster,
 #                           all_touched=all_touched)
 
 #Recorta mapa de condicao
-condition_map_file_base = condition_map_file_base.format(AREA=area,BASE_YEAR=base_year)
+condition_map_file_base = os.path.join(
+    out_path, condition_map_file_base.format(AREA=area, BASE_YEAR=base_year)
+)
 condition_map_file_base = clip_raster(raster_path=condition_map_file_base,
                           shp_path=shp_file,
                           tmp_path=tmp_path,
                           all_touched=all_touched)
 
-condition_map_file_end = condition_map_file_end.format(AREA=area,END_YEAR=end_year)
+condition_map_file_end = os.path.join(
+    out_path, condition_map_file_end.format(AREA=area, END_YEAR=end_year)
+)
 condition_map_file_end = clip_raster(raster_path=condition_map_file_end,
                           shp_path=shp_file,
                           tmp_path=tmp_path,
@@ -228,8 +235,25 @@ opunit_id_map_file = clip_raster(raster_path=opunit_id_map_file,
                           tmp_path=tmp_path,
                           all_touched=all_touched)
 
+#Recorta mapas BV final dos dois anos
+bv_final_base = os.path.join(
+    out_path, bv_final_map_file_base.format(AREA=area, BASE_YEAR=base_year)
+)
+bv_final_base = clip_raster(raster_path=bv_final_base,
+                          shp_path=shp_file,
+                          tmp_path=tmp_path,
+                          all_touched=all_touched)
+
+bv_final_end = os.path.join(
+    out_path, bv_final_map_file_end.format(AREA=area, END_YEAR=end_year)
+)
+bv_final_end = clip_raster(raster_path=bv_final_end,
+                          shp_path=shp_file,
+                          tmp_path=tmp_path,
+                          all_touched=all_touched)
+
 #recorta shape do ibge com o estado
-gdal.PushErrorHandler(gdal_error_handler)
+gdal.PushErrorHandler(gdal_error_handler)  # Remove the default error handler to suppress GDAL warnings
 try:
     path_shape_fito = clip_shp_w_shp(shp_t_clip=fito_file,
                             cut_shp=state_shape_file,
@@ -263,6 +287,8 @@ band_condition_map_end, nodata_condition_end = get_raster_band(condition_map_fil
 # band_edge_map, nodata_edge = get_raster_band(edge_map_file)
 # band_fire_map, nodata_fire = get_raster_band(fire_map_file)
 band_opunit_id_map, _ = get_raster_band(opunit_id_map_file)
+band_bv_base, nodata_bv_base = get_raster_band(bv_final_base)
+band_bv_end, nodata_bv_end = get_raster_band(bv_final_end)
 
 #Converte o mapa de condicao para classes
 bins = [(i+1)*20+0.1 for i in range(n_condition_classes)]
@@ -273,13 +299,15 @@ band_condition_map_end = np.digitize(band_condition_map_end, bins, right=True) +
 print(len(list_indices))
 
 # Calcula a area total de cobertura %
-
 geom = read_dissolve_shp(shp_file)
-
 # band_perc = fractional_pixel_weights(raster_lulc_end, geom, list_indices)
 band_perc = fractional_pixel_weights_optimized(raster_lulc_end, geom)
-
 band_perc_area = band_perc * band_area_raster.astype(np.float64, copy=False)
+
+if nodata_bv_base is not None: # Caso o mapa de BV base tenha Nodata, substitui por 0
+    band_bv_base = np.where(band_bv_base == nodata_bv_base, 0, band_bv_base)
+if nodata_bv_end is not None: # Caso o mapa de BV final tenha Nodata, substitui por 0
+    band_bv_end = np.where(band_bv_end == nodata_bv_end, 0, band_bv_end)
 
 # Mascara com os pixels validos (LULC final != 0) -- usada para filtrar
 # TUDO antes de montar o DataFrame, em vez de processar o raster inteiro.
@@ -287,6 +315,11 @@ mask_validos = band_lulc_end != 0
 
 soma_total_area = float(band_perc_area[mask_validos].sum())
 print(f'Soma total de area: {soma_total_area}')
+
+#soma_total_area = 0
+#for ind in list_indices:
+#    soma_total_area += band_perc_area[ind[0]][ind[1]]
+#print(f'Soma total de area: {soma_total_area}')
 
 # df = pd.DataFrame(columns=[#f'LULC_{base_year}',
 #                            f'LULC_{end_year}',
@@ -310,6 +343,8 @@ df = pd.DataFrame({
     # 'Classe_Borda': band_edge_map[mask_validos],
     # 'Classe_Queimada': band_fire_map[mask_validos],
     'Area m2': band_perc_area[mask_validos],
+    f'Soma_BV_base_{base_year}': band_bv_base[mask_validos],
+    f'Soma_BV_end_{end_year}': band_bv_end[mask_validos],
 })
 
 # Conta as repetições de cada combinação
@@ -337,7 +372,13 @@ df = df.groupby([
                 # 'Classe_Borda',
                 # 'Classe_Queimada',
                 'Qtd_pixels'
-                ], as_index=False)['Area m2'].sum()
+                ], as_index=False)[
+                    [
+                        'Area m2',
+                        f'Soma_BV_base_{base_year}',
+                        f'Soma_BV_end_{end_year}',
+                    ]
+                ].sum()
 
 # Para obter as combinações únicas
 combinacoes_unicas = df.drop_duplicates().reset_index(drop=True)

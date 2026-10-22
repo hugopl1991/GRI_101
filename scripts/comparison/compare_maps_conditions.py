@@ -185,8 +185,15 @@ area_raster = clip_raster(raster_path=area_raster,
                           tmp_path=tmp_path,
                           all_touched=all_touched)
 
+# #Recorta mapa de Veg Sec
+# sec_veg_end = sec_veg_file.format(AREA=area,YEAR=end_year)
+# sec_veg_end = clip_raster(raster_path=sec_veg_end,
+#                           shp_path=shp_file,
+#                           tmp_path=tmp_path,
+#                           all_touched=all_touched)
+
 #Recorta mapa de condicao
-condition_map_file_base = bv_final_base = os.path.join(
+condition_map_file_base =  os.path.join(
     out_path, condition_map_file_base.format(AREA=area, BASE_YEAR=base_year)
 )
 condition_map_file_base = clip_raster(raster_path=condition_map_file_base,
@@ -201,6 +208,20 @@ condition_map_file_end = clip_raster(raster_path=condition_map_file_end,
                           shp_path=shp_file,
                           tmp_path=tmp_path,
                           all_touched=all_touched)
+
+# #Recorta mapa de pixels de borda
+# edge_map_file = edge_map_file.format(AREA=area,YEAR=end_year)
+# edge_map_file = clip_raster(raster_path=edge_map_file,
+#                           shp_path=shp_file,
+#                           tmp_path=tmp_path,
+#                           all_touched=all_touched)
+
+# #Recorta mapa de historico de queimadas
+# fire_map_file = fire_map_file.format(AREA=area,YEAR=end_year)
+# fire_map_file = clip_raster(raster_path=fire_map_file,
+#                           shp_path=shp_file,
+#                           tmp_path=tmp_path,
+#                           all_touched=all_touched)
 
 #Recorta mapa de Unidades Operacionais
 opunit_id_map_file = opunit_id_map_file.format(AREA=area,YEAR=end_year)
@@ -227,7 +248,7 @@ bv_final_end = clip_raster(raster_path=bv_final_end,
                           all_touched=all_touched)
 
 #recorta shape do ibge com o estado
-gdal.PushErrorHandler(gdal_error_handler)
+gdal.PushErrorHandler(gdal_error_handler) # Remove the default error handler to suppress GDAL warnings
 try:
     path_shape_fito = clip_shp_w_shp(shp_t_clip=fito_file,
                             cut_shp=state_shape_file,
@@ -255,10 +276,13 @@ ibge_raster = clip_raster(raster_path=ibge_raster,
 _, _, list_indices = access_raster(raster_lulc_end,True)
 band_lulc_base, _ = get_raster_band(raster_lulc_base)
 band_lulc_end, _ = get_raster_band(raster_lulc_end)
+# band_sec_veg_end, _ = get_raster_band(sec_veg_end)
 band_ibge_raster, _ = get_raster_band(ibge_raster)
 band_area_raster, _ = get_raster_band(area_raster)
 band_condition_map_base, nodata_condition_base = get_raster_band(condition_map_file_base)
 band_condition_map_end, nodata_condition_end = get_raster_band(condition_map_file_end)
+# band_edge_map, nodata_edge = get_raster_band(edge_map_file)
+# band_fire_map, nodata_fire = get_raster_band(fire_map_file)
 band_opunit_id_map, _ = get_raster_band(opunit_id_map_file)
 band_bv_base, nodata_bv_base = get_raster_band(bv_final_base)
 band_bv_end, nodata_bv_end = get_raster_band(bv_final_end)
@@ -268,31 +292,51 @@ bins = [(i+1)*20+0.1 for i in range(n_condition_classes)]
 band_condition_map_base = np.digitize(band_condition_map_base, bins, right=True) + 1
 band_condition_map_end = np.digitize(band_condition_map_end, bins, right=True) + 1
 
+#print(nodata_edge,nodata_fire)
 print(len(list_indices))
 
 # Calcula a area total de cobertura %
 geom = read_dissolve_shp(shp_file)
+# band_perc = fractional_pixel_weights(raster_lulc_end, geom, list_indices)
 band_perc = fractional_pixel_weights_optimized(raster_lulc_end, geom)
 band_perc_area = band_perc * band_area_raster
 
-if nodata_bv_base is not None:
+if nodata_bv_base is not None: # Caso o mapa de BV base tenha Nodata, substitui por 0
     band_bv_base = np.where(band_bv_base == nodata_bv_base, 0, band_bv_base)
-if nodata_bv_end is not None:
+if nodata_bv_end is not None:  # Caso o mapa de BV final tenha Nodata, substitui por 0
     band_bv_end = np.where(band_bv_end == nodata_bv_end, 0, band_bv_end)
+
+#soma_total_area = 0
+#for ind in list_indices:
+#    soma_total_area += band_perc_area[ind[0]][ind[1]]
+#print(f'Soma total de area: {soma_total_area}')
+
+# df = pd.DataFrame(columns=[#f'LULC_{base_year}',
+#                            f'LULC_{end_year}',
+#                            'Sec_Veg',
+#                            'IBGE',
+#                            'Classe_Borda',
+#                            'Classe_Queimada',
+#                            'Qtd_pixels',
+#                            'Area m2'])
 
 # Empilha todas as matrizes como colunas
 lista_matrizes = [band_opunit_id_map,
                   band_lulc_base,
                     band_lulc_end,
+                    # band_sec_veg_end,
                     band_ibge_raster,
                     band_condition_map_base,
                     band_condition_map_end,
+                    # band_edge_map,
+                    # band_fire_map,
                     band_perc_area,
                     band_bv_base,
                     band_bv_end]
-stacked = np.stack(lista_matrizes, axis=-1)
+stacked = np.stack(lista_matrizes, axis=-1) # shape será (x, y, 6)
 
 # Agora convertemos isso em um DataFrame
+# Primeiro, "achatamos" a matriz (linha, coluna, valores) em uma lista de linhas
 rows, cols = band_lulc_end.shape
 dados = stacked.reshape(rows * cols, len(lista_matrizes))
 
@@ -301,9 +345,12 @@ df = pd.DataFrame(dados, columns=[
                            'OpUnit',
                            f'LULC_{base_year}',
                            f'LULC_{end_year}',
+                           #    'Sec_Veg',
                            'IBGE',
                            f'Condicao_{base_year}',
                            f'Condicao_{end_year}',
+                           #    'Classe_Borda',
+                           #    'Classe_Queimada',
                            'Area m2',
                            f'Soma_BV_base_{base_year}',
                            f'Soma_BV_end_{end_year}'])
@@ -311,27 +358,53 @@ df = pd.DataFrame(dados, columns=[
 df = df[df[f'LULC_{end_year}'] != 0]
 
 # Conta as repetições de cada combinação
-group_columns = [
-    'OpUnit',
-    f'LULC_{base_year}',
-    f'LULC_{end_year}',
-    'IBGE',
-    f'Condicao_{base_year}',
-    f'Condicao_{end_year}',
-]
-df['Qtd_pixels'] = df.groupby(group_columns)['OpUnit'].transform('count')
+df['Qtd_pixels'] = df.groupby([
+                           'OpUnit',
+                           f'LULC_{base_year}',
+                           f'LULC_{end_year}',
+                        #    'Sec_Veg',
+                           'IBGE',
+                           f'Condicao_{base_year}',
+                           f'Condicao_{end_year}',
+                        #    'Classe_Borda',
+                        #    'Classe_Queimada',
+                           #'Area m2'
+                           ])['OpUnit'].transform('count')
 
-grouped_columns = group_columns + ['Qtd_pixels']
-aggregation_columns = [
-    'Area m2',
-    f'Soma_BV_base_{base_year}',
-    f'Soma_BV_end_{end_year}',
-]
-combinacoes_unicas = df.groupby(
-    grouped_columns, as_index=False
-)[aggregation_columns].sum()
+df = df.groupby([
+                'OpUnit',
+                f'LULC_{base_year}',
+                f'LULC_{end_year}',
+                # 'Sec_Veg',
+                'IBGE',
+                f'Condicao_{base_year}',
+                f'Condicao_{end_year}',
+                # 'Classe_Borda',
+                # 'Classe_Queimada',
+                'Qtd_pixels'
+                ], as_index=False)[
+                    [
+                        'Area m2',
+                        f'Soma_BV_base_{base_year}',
+                        f'Soma_BV_end_{end_year}',
+                    ]
+                ].sum()
+
+# Para obter as combinações únicas
+combinacoes_unicas = df.drop_duplicates().reset_index(drop=True)
+
+# combinacoes_unicas = combinacoes_unicas.groupby([#f'LULC_{base_year}',
+#                            'OpUnit',
+#                            f'LULC_{end_year}',
+#                            'Sec_Veg',
+#                            'IBGE',
+#                            'Classe_Borda'
+#                            #'Classe_Queimada'
+#                            ], as_index=False)[['Area m2', 'Qtd_pixels']].sum()
 
 # Substitui os valores nodas por None
+# combinacoes_unicas.loc[combinacoes_unicas['Classe_Borda'] == nodata_edge, 'Classe_Borda'] = None
+# combinacoes_unicas.loc[combinacoes_unicas['Classe_Queimada'] == nodata_fire, 'Classe_Queimada'] = None
 combinacoes_unicas.loc[combinacoes_unicas[f'Condicao_{base_year}'] == nodata_condition_base, f'Condicao_{base_year}'] = None
 combinacoes_unicas.loc[combinacoes_unicas[f'Condicao_{end_year}'] == nodata_condition_end, f'Condicao_{end_year}'] = None
 
@@ -341,6 +414,8 @@ combinacoes_unicas['OpUnit'] = combinacoes_unicas['OpUnit'].replace(uni_op[area]
 combinacoes_unicas[f'LULC_{base_year}'] = combinacoes_unicas[f'LULC_{base_year}'].replace(dict_lulc)
 combinacoes_unicas[f'LULC_{end_year}'] = combinacoes_unicas[f'LULC_{end_year}'].replace(dict_lulc)
 combinacoes_unicas['IBGE'] = combinacoes_unicas['IBGE'].replace(dict_ibge)
+# combinacoes_unicas['Classe_Borda'] = combinacoes_unicas['Classe_Borda'].replace(dict_edge)
+# combinacoes_unicas['Classe_Queimada'] = combinacoes_unicas['Classe_Queimada'].replace(dict_fire)
 combinacoes_unicas[f'Condicao_{base_year}'] = combinacoes_unicas[f'Condicao_{base_year}'].replace(dict_condicao)
 combinacoes_unicas[f'Condicao_{end_year}'] = combinacoes_unicas[f'Condicao_{end_year}'].replace(dict_condicao)
 
