@@ -12,7 +12,7 @@ import shutil
 from pathlib import Path
 from ruamel.yaml import YAML
 
-CONFIG_FILE = 'config.yaml'  # Arquivo de configuração
+CONFIG_FILE = 'config.yaml'  # Arquivo de configuração yaml que será editado dinamicamente para cada execução do pipeline
 DEFAULT_BASE_YEAR = 2020     # Ano base do processamento da pipeline
 DEFAULT_END_YEAR = 2024      # Ano final do processamento da pipeline
 DEFAULT_AREA = "PA"          # Estado de interesse - Ex: PA
@@ -187,25 +187,28 @@ if __name__ == "__main__":
 
     backup_config()
     cleanup_environment(["docker-compose_raster.yml", "docker-compose_table.yml"])
-
-    # Decide UMA vez, no início, se a imagem precisa ser reconstruída.
-    # Se sim, o build acontece apenas na primeira chamada abaixo — as
-    # demais reaproveitam a imagem recém-criada, sem passar --build de novo.
+    """
+    Decide UMA vez, no início, se a imagem precisa ser reconstruída.
+    Se sim, o build acontece apenas na primeira chamada abaixo — as
+    demais reaproveitam a imagem recém-criada, sem passar --build de novo.
+    """
     build_needed = needs_rebuild(force=args.rebuild)
 
-    # 1. Rodar a sequência do ano base
+    """ 1. Rodar a sequência do ano base """
     update_config_year(args.base_year, area=args.area)
     run_docker_compose("docker-compose_raster.yml", build=build_needed)
     if build_needed:
         _save_build_hash()
         build_needed = False  # já reconstruída; próximas chamadas reaproveitam
 
-    # 2. Rodar a sequência do ano final
+    """ 2. Rodar a sequência do ano final """
     update_config_year(args.end_year, area=args.area)
     run_docker_compose("docker-compose_raster.yml", build=build_needed)
 
-    # 3. Rodar o script de comparação (base vs final)
-    # docker-compose_table.yml usa a mesma imagem (npi-geo:latest) já
-    # construída acima, então nunca precisa de --build aqui.
+    """
+    3. Rodar o script de comparação (base vs final) e gerar tabelas
+    docker-compose_table.yml usa a mesma imagem (npi-geo:latest) já
+    construída acima, então nunca precisa de --build aqui.
+    """
     update_config_year(args.end_year, base_year_compare=args.base_year, area=args.area)
     run_docker_compose("docker-compose_table.yml")
