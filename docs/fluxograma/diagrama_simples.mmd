@@ -1,0 +1,62 @@
+---
+config:
+  layout: elk
+---
+flowchart TD
+
+  %% =========================================================
+  %% Pipeline GRI - Visão Resumida
+  %% =========================================================
+  inicio((Início))
+  A1[Executa orquestrador\ncom parâmetros de anos e área]
+  A3[Backup do Configfile.yaml]
+  RASTER_BASE[/Processamento raster\nano base/]
+  RASTER_FIM[/Processamento raster\nano final/]
+  TABELAS[/Processamento de tabelas/]
+  ERRO{Ocorreu erro em\nalguma etapa?}
+  A24[Restaura backup]
+  fim((Fim))
+
+  inicio --> A1 --> A3 --> RASTER_BASE
+  RASTER_BASE --> ERRO
+  ERRO -- "Sim" --> A24 --> fim
+  ERRO -- "Não" --> RASTER_FIM --> TABELAS --> fim
+
+  %% =========================================================
+  %% Detalhamento dos módulos de raster (base e final)
+  %% =========================================================
+  subgraph RASTER["Módulos de Raster (executados p/ ano base e final)"]
+  direction LR
+  R1[Peso de vegetação\nsecundária]
+  R2[Frequência de\nqueimadas]
+  R3[Peso de\nqueimadas]
+  R4[Peso de\nborda]
+  R5[Mapa de pesos\ncombinados]
+  R1 --> R2 --> R3 --> R4 --> R5
+  end
+
+  RASTER_BASE -.-> RASTER -.-> RASTER_BASE
+  RASTER_FIM -.-> RASTER -.-> RASTER_FIM
+
+  %% =========================================================
+  %% Detalhamento do módulo de tabelas
+  %% =========================================================
+  subgraph TAB["Módulo de Tabelas"]
+  direction LR
+  T1[Comparação de\ncondições dos mapas]
+  T2[Cálculo do\nindicador GRI]
+  T1 --> T2
+  end
+
+  TABELAS -.-> TAB -.-> TABELAS
+
+  %% =========================================================
+  %% Estilos
+  %% =========================================================
+  classDef decision fill:#FFF2CC,stroke:#D6B656,color:#333;
+  classDef process fill:#DAE8FC,stroke:#6C8EBF,color:#333;
+  classDef terminal fill:#FFFFFF,stroke:#F8CECC,color:#333,stroke-width:2px;
+
+  class ERRO decision;
+  class A1,A3,A4,A24 process;
+  class inicio,fim terminal;
