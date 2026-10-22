@@ -72,7 +72,7 @@ def carregar_dados(arquivo_fuca, arquivo_reclass, base_year, end_year, size_pixe
     return FUCA, Reclass_IBGE, Reclass_geral, Reclass_canga, Reclass_N4N5
 
 
-def reclass_novo(var, opunit, ibge, lookup_geral, lookup_N4N5, lookup_canga, keycol, valcol):
+def reclass(var, opunit, ibge, lookup_geral, lookup_N4N5, lookup_canga, keycol, valcol):
     """Aplica as regras de reclassificação baseadas na Unidade Operacional e IBGE."""
     var_txt = var.astype(str).str.strip()
     opunit_txt = opunit.astype(str).str.strip().str.upper()

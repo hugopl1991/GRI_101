@@ -5,13 +5,7 @@ Funcao reclass_novo: ajuste na logica anterior para ser mais generalista quanto 
 """
 
 import yaml
-from shared.utils_gri import (
-    carregar_dados,
-    reclass_novo,
-    gerar_tabelas_intermediarias,
-    calcular_balanco,
-    calcular_balanco_bv,
-)
+from shared.utils_gri import *
 
 def main():
     print("Iniciando processamento...")
@@ -64,8 +58,8 @@ def main():
     col_lulc_base = f'LULC_{BASE_YEAR}'
     col_lulc_end = f'LULC_{END_YEAR}'
 
-    FUCA[col_relulc_base] = reclass_novo(FUCA[col_lulc_base], FUCA['OpUnit'], FUCA['ReIBGE'], Reclass_geral, Reclass_N4N5, Reclass_canga, 'LULC', 'Reclass_LULC')
-    FUCA[col_relulc_end] = reclass_novo(FUCA[col_lulc_end], FUCA['OpUnit'], FUCA['ReIBGE'], Reclass_geral, Reclass_N4N5, Reclass_canga, 'LULC', 'Reclass_LULC')
+    FUCA[col_relulc_base] = reclass(FUCA[col_lulc_base], FUCA['OpUnit'], FUCA['ReIBGE'], Reclass_geral, Reclass_N4N5, Reclass_canga, 'LULC', 'Reclass_LULC')
+    FUCA[col_relulc_end] = reclass(FUCA[col_lulc_end], FUCA['OpUnit'], FUCA['ReIBGE'], Reclass_geral, Reclass_N4N5, Reclass_canga, 'LULC', 'Reclass_LULC')
 
     # 3. Gerar tabelas intermediárias (106ai e 107ai)
     antBase, antEnd, G106b = gerar_tabelas_intermediarias(
