@@ -97,6 +97,7 @@ Data:
   axis_min_bv: 1                # Valor mínimo da escala do raster BV.
   axis_max_bv: 100              # Valor máximo da escala do raster BV.  
   rad_bv_value: 20.83           # BV fixo para substituir o valor penalizado nas áreas de RAD (escala 1-100).
+  rad_coverage_threshold: 0.2   # Cobertura mínima estimada da RAD por pixel para reclassificação (20%).
   condition_scale: 1000000.0        # Normalizador do mapa map_weights_100 (escala 1-100).
   lulc_nodata_classes: [0]        # Classes MapBiomas sem dados, não valoradas.
   # script de comparacao de condicoes

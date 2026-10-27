@@ -11,3 +11,4 @@ Shapely==1.8.5.post1
 scipy==1.8.1
 openpyxl==3.1.2
 psutil==5.9.0
+Rtree==1.0.1
