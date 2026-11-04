@@ -1,68 +1,51 @@
-"""Reclassificação de MapBiomas para valor biótico (BV) e aplicação da condição (weights).
+"""Reclassificação de MapBiomas para valor biótico (BV), aplicação da condição e da RAD.
 
-Convenção de saída: int8, valores válidos de 1 a 100, nodata = 0.
+Saída: uint8, valores válidos de 1 a 100, nodata = 0.
 """
 
 from pathlib import Path
 
+import geopandas as gpd
 import numpy as np
 import pandas as pd
-import geopandas as gpd
 import rasterio
 from rasterio.features import rasterize
 from rasterio.transform import Affine
 from rasterio.windows import Window, bounds as window_bounds, transform as window_transform
+from shapely.validation import make_valid
 
 
-def load_biotic_coefficients(
-    path: str
-) -> dict[int, float]:
-    """Carrega as classes com BV definido na tabela MapBiomas -> BV."""
+def _round(x):
+    """Arredonda metade para cima (0.5 -> 1)."""
+    return np.floor(x + 0.5)
+
+
+def load_biotic_coefficients(path: str) -> dict[int, float]:
+    """Lê a tabela MapBiomas -> BV (colunas id_class;bv). Classes sem BV são ignoradas."""
     table_path = Path(path)
     if not table_path.is_file():
         raise FileNotFoundError(f"Tabela de BV não encontrada: {table_path}")
 
-    table = pd.read_csv(table_path, sep=";", engine="python")
-    table = table.rename(columns={"id_class": "mapbiomas_class"})
-    missing = {"mapbiomas_class", "bv"} - set(table.columns)
-    if missing:
-        raise ValueError(f"Tabela de BV sem as colunas: {', '.join(sorted(missing))}")
+    table = pd.read_csv(table_path, sep=";").rename(columns={"id_class": "mapbiomas_class"})
+    if not {"mapbiomas_class", "bv"} <= set(table.columns):
+        raise ValueError("Tabela de BV precisa das colunas id_class e bv.")
 
     classes = pd.to_numeric(table["mapbiomas_class"], errors="coerce")
-    raw_values = table["bv"]
-    normalized_values = raw_values.astype("string").str.strip().str.casefold()
-    missing_values = raw_values.isna() | normalized_values.isin({"", "none"})
-    values = pd.to_numeric(raw_values.mask(missing_values), errors="coerce")
-    if classes.isna().any() or not np.equal(classes, np.floor(classes)).all():
+    if classes.isna().any() or (classes % 1 != 0).any():
         raise ValueError("Tabela de BV contém classe não numérica ou não inteira.")
-    if (values.isna() & ~missing_values).any():
-        raise ValueError("Tabela de BV contém valor não numérico.")
-    present_values = values.dropna()
-    if not np.isfinite(present_values).all():
-        raise ValueError("Tabela de BV contém valores não finitos.")
-    if ((present_values < 0) | (present_values > 1)).any():
-        raise ValueError("Valores de BV devem estar no intervalo 0-1.")
     if classes.duplicated().any():
-        raise ValueError(
-            f"Classes duplicadas na tabela de BV: {sorted(classes[classes.duplicated()].unique())}"
-        )
+        raise ValueError("Tabela de BV contém classes duplicadas.")
 
-    mapped = values.notna()
-    return dict(zip(classes[mapped].astype(int), values[mapped].astype(float)))
+    text = table["bv"].astype("string").str.strip().str.casefold()
+    missing = text.isna() | text.isin(["", "none"])
+    bv = pd.to_numeric(table["bv"].mask(missing), errors="coerce")
+    if (bv.isna() & ~missing).any():
+        raise ValueError("Tabela de BV contém valor não numérico.")
+    if not bv.dropna().between(0, 1).all():
+        raise ValueError("Valores de BV devem estar no intervalo 0-1.")
 
-
-def _scale_value(
-    value: float,
-    min_value: int,
-    max_value: int
-) -> float:
-    """Reescala BV linearmente de 0-1 para a escala metodológica min-max."""
-    if not 0 <= value <= 1:
-        raise ValueError(f"Valor de BV fora do intervalo 0-1: {value}")
-    scaled = min_value + value * (max_value - min_value)
-    if not min_value <= scaled <= max_value:
-        raise ValueError(f"Valor de BV fora do intervalo {min_value}-{max_value}: {scaled}")
-    return scaled
+    ok = bv.notna()
+    return {int(c): float(v) for c, v in zip(classes[ok], bv[ok])}
 
 
 def map_biotic_value(
@@ -70,68 +53,48 @@ def map_biotic_value(
     coefficients: dict[int, float],
     *,
     lulc_nodata: int | float | None,
-    nodata_classes: set[int] | None = None,
-    nodata_bv: int | float,
-    max_value: int,
+    nodata_classes: set[int],
+    nodata_bv: int,
     min_value: int,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Reclassifica o MapBiomas para BV (1-100).
-
-    Retorna (bv, valid): BV em uint8 (0 onde não há dado) e a máscara de pixels válidos.
-    """
-    valid = np.ones(lulc.shape, dtype=bool)
+    max_value: int,
+) -> np.ndarray:
+    """Reclassifica o MapBiomas para BV (min-max). Pixels sem BV recebem nodata_bv."""
+    excluded = set(nodata_classes) | {0}
     if lulc_nodata is not None:
-        valid &= lulc != lulc_nodata
-    nodata_classes = set(nodata_classes or ()) | {0}
-    valid &= ~np.isin(lulc, list(nodata_classes))
+        excluded.add(lulc_nodata)
 
-    bv = np.full(lulc.shape, nodata_bv, dtype=np.int8)
-    mapped = np.zeros(lulc.shape, dtype=bool)
+    bv = np.full(lulc.shape, nodata_bv, dtype=np.uint8)
     for class_id, value in coefficients.items():
-        pixels = lulc == class_id
-        bv[pixels] = np.floor(_scale_value(value, min_value, max_value) + 0.5)
-        mapped |= pixels
-    valid &= mapped
-
-    bv[valid] = np.clip(bv[valid], min_value, max_value).astype(np.uint8)
-    return bv, valid
+        if class_id not in excluded:
+            bv[lulc == class_id] = int(_round(min_value + value * (max_value - min_value)))
+    return bv
 
 
 def apply_condition(
     bv: np.ndarray,
     condition: np.ndarray,
     *,
-    valid: np.ndarray,
     condition_nodata: int | float | None,
     condition_scale: float,
-    nodata_bv: int | float,
+    nodata_bv: int,
     min_value: int,
     max_value: int,
 ) -> np.ndarray:
-    """Multiplica BV pela condição e repõe BV onde a condição é NoData."""
-    if bv.shape != condition.shape or bv.shape != valid.shape:
-        raise ValueError("BV, condição e máscara de validade precisam ter a mesma dimensão.")
-    if not np.isfinite(condition_scale) or condition_scale <= 0:
+    """BV x condição / escala. Onde a condição é NoData, mantém o BV original."""
+    if bv.shape != condition.shape:
+        raise ValueError("BV e condição precisam ter a mesma dimensão.")
+    if condition_scale <= 0:
         raise ValueError("condition_scale deve ser maior que zero.")
 
-    condition_finite = np.isfinite(condition)
-    condition_nodata_mask = np.zeros(condition.shape, dtype=bool)
+    condition_ok = np.isfinite(condition)
     if condition_nodata is not None:
-        condition_nodata_mask = condition_finite & (condition == condition_nodata)
+        condition_ok &= condition != condition_nodata
+    use = (bv != nodata_bv) & condition_ok
 
-    output = np.full(bv.shape, nodata_bv, dtype=np.int8)
-
-    usable = valid & condition_finite
-    product = (
-        bv[usable].astype(np.float32)
-        * condition[usable].astype(np.float32)
-        / condition_scale
-    )
-    output[usable] = np.clip(np.floor(product + 0.5), min_value, max_value).astype(np.uint8)
-
-    preserve_bv = valid & condition_nodata_mask
-    output[preserve_bv] = bv[preserve_bv]
-    return output
+    result = bv.copy()
+    product = bv[use].astype(np.float64) * condition[use] / condition_scale
+    result[use] = np.clip(_round(product), min_value, max_value).astype(np.uint8)
+    return result
 
 
 def apply_rad_value(
@@ -139,144 +102,72 @@ def apply_rad_value(
     rad_mask: np.ndarray,
     *,
     rad_value: float,
-    nodata_bv: int | float,
+    nodata_bv: int,
     min_value: int,
     max_value: int,
 ) -> np.ndarray:
-    """Reclassifica todos os pixels da máscara RAD com o valor fixo de RAD."""
+    """Substitui pelo BV fixo da RAD todos os pixels da máscara que têm dado."""
     if result.shape != rad_mask.shape:
         raise ValueError("Resultado e máscara de RAD precisam ter a mesma dimensão.")
-    if not np.isfinite(rad_value) or not min_value <= rad_value <= max_value:
+    if not min_value <= rad_value <= max_value:
         raise ValueError(f"BV de RAD deve estar no intervalo {min_value}-{max_value}.")
-    valid_rad = rad_mask & (result != nodata_bv)
-    result[valid_rad] = int(np.floor(rad_value + 0.5))
-    return result
+
+    output = result.copy()
+    output[rad_mask & (result != nodata_bv)] = int(_round(rad_value))
+    return output
 
 
 def rasterize_rad_shape(
     shape_path: str,
     reference_path: str,
     coverage_threshold: float,
+    factor: int = 10,
+    tile_size: int = 256,
 ) -> np.ndarray:
-    """
-    Estima a cobertura subpixel da RAD por sobre-amostragem 10×10
-    e retorna uma máscara booleana contendo apenas os pixels com
-    cobertura estimada maior ou igual ao limiar informado.
-    Parameters
-    ----------
-    shape_path : str
-        Caminho para o shapefile da RAD.
-    reference_path : str
-        Caminho para o raster de referência (MapBiomas).
-    coverage_threshold : float
-        Fração mínima de cobertura RAD necessária para selecionar o pixel.
-    Returns
-    -------
-    np.ndarray
-        Máscara booleana com a mesma dimensão do raster de referência.
-    """
-    if not np.isfinite(coverage_threshold) or not 0 < coverage_threshold <= 1:
+    """Máscara dos pixels com cobertura RAD >= limiar (sobre-amostragem factor×factor)."""
+    if not 0 < coverage_threshold <= 1:
         raise ValueError("O limiar de cobertura RAD deve estar no intervalo (0, 1].")
 
     with rasterio.open(reference_path) as ref:
-        ref_crs = ref.crs
-        ref_shape = ref.shape
-        ref_transform = ref.transform
+        crs, transform = ref.crs, ref.transform
+        height, width = ref.shape
 
     shapes = gpd.read_file(shape_path)
-    if shapes.empty:
-        raise ValueError(f"Shape de RAD vazio: {shape_path}")
+    if shapes.crs is None or crs is None:
+        raise ValueError("Shape de RAD ou raster de referência sem CRS definido.")
 
-    if shapes.crs is None:
-        raise ValueError(
-            f"Shape de RAD sem CRS definido: {shape_path}"
-        )
-    if ref_crs is None:
-        raise ValueError(
-            f"Raster de referência sem CRS definido: {reference_path}"
-        )
-    shapes = shapes.to_crs(ref_crs)
-    valid_geometry = shapes.geometry.notna() & ~shapes.geometry.is_empty
-    valid_shapes = shapes.loc[valid_geometry].copy().reset_index(drop=True)
-    geometries = [
-        geom
-        for geom in valid_shapes.geometry
-    ]
-    if not geometries:
-        raise ValueError(
-            f"Shape de RAD sem geometrias válidas: {shape_path}"
-        )
-    height, width = ref_shape
-    factor = 10
-    tile_size = 256
+    geoms = shapes.to_crs(crs).geometry
+    geoms = geoms[geoms.notna() & ~geoms.is_empty].apply(make_valid)
+    geoms = geoms.explode().reset_index(drop=True)
+    geoms = geoms[geoms.geom_type == "Polygon"].reset_index(drop=True)
+    if geoms.empty:
+        raise ValueError(f"Shape de RAD sem polígonos válidos: {shape_path}")
+
+    sindex = geoms.sindex
+    # Contagem inteira de células evita erro de comparação em float (ex.: 0.7 em float32).
+    min_cells = int(np.ceil(coverage_threshold * factor**2 - 1e-9))
     mask = np.zeros((height, width), dtype=bool)
-    # Índice espacial para seleção eficiente de geometrias por bloco.
-    sindex = valid_shapes.sindex
+
     for row in range(0, height, tile_size):
-        tile_height = min(tile_size, height - row)
+        th = min(tile_size, height - row)
         for col in range(0, width, tile_size):
-            tile_width = min(tile_size, width - col)
-            window = Window(
-                col_off=col,
-                row_off=row,
-                width=tile_width,
-                height=tile_height,
-            )
-            left, bottom, right, top = window_bounds(
-                window,
-                ref_transform,
-            )
-            # Recupera apenas geometrias cujo envelope intersecta o bloco.
-            candidate_idx = list(
-                sindex.intersection(
-                    (left, bottom, right, top)
-                )
-            )
-            if not candidate_idx:
+            tw = min(tile_size, width - col)
+            window = Window(col, row, tw, th)
+
+            idx = list(sindex.intersection(window_bounds(window, transform)))
+            if not idx:
                 continue
-            tile_geometries = [
-                geometries[i]
-                for i in candidate_idx
-            ]
-            if not tile_geometries:
-                continue
-            w_transform = window_transform(
-                window,
-                ref_transform,
-            )
-            fine_transform = (
-                w_transform
-                * Affine.scale(
-                    1 / factor,
-                    1 / factor,
-                )
-            )
-            # Rasterização em resolução 10x maior para estimar
-            # cobertura fracionária dos pixels.
+
             fine = rasterize(
-                ((geom, 1) for geom in tile_geometries),
-                out_shape=(
-                    tile_height * factor,
-                    tile_width * factor,
-                ),
-                transform=fine_transform,
+                ((g, 1) for g in geoms.iloc[idx]),
+                out_shape=(th * factor, tw * factor),
+                transform=window_transform(window, transform) * Affine.scale(1 / factor),
                 fill=0,
                 dtype=np.uint8,
             )
-            coverage = (
-                fine.astype(np.float32)
-                .reshape(
-                    tile_height,
-                    factor,
-                    tile_width,
-                    factor,
-                )
-                .mean(axis=(1, 3))
-            )
-            mask[
-                row : row + tile_height,
-                col : col + tile_width,
-            ] = coverage >= coverage_threshold
+            count = fine.reshape(th, factor, tw, factor).sum(axis=(1, 3), dtype=np.uint16)
+            mask[row : row + th, col : col + tw] = count >= min_cells
+
     return mask
 
 
@@ -285,15 +176,18 @@ def write_raster(
     template: str,
     data: np.ndarray,
     description: str,
-    nodata_bv: int | float,
+    nodata_bv: int,
 ) -> str:
-    """Escreve um raster int8 (nodata = 0) usando o georreferenciamento do template."""
+    """Grava um raster uint8 com o georreferenciamento do template."""
     output_path = Path(path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
+
     with rasterio.open(template) as source:
         profile = source.profile.copy()
-    profile.update(dtype="int8", count=1, nodata=nodata_bv, compress="lzw")
+    profile.update(dtype="uint8", count=1, nodata=nodata_bv, compress="lzw")
+    profile.pop("predictor", None)  # pode ser incompatível com o dtype do template
+
     with rasterio.open(output_path, "w", **profile) as dest:
+        dest.write(data.astype(np.uint8, copy=False), 1)
         dest.set_band_description(1, description)
-        dest.write(data.astype(np.int8, copy=False), 1)
     return str(output_path)
