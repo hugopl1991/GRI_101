@@ -80,7 +80,7 @@ def main() -> None:
             min_value=vmin,
             max_value=vmax,
         )
-        rad_map_name = paths.get("rad_mask_map_file", "map_rad_mask_{AREA}_{YEAR}.tif")
+        rad_map_name = paths.get("rad_mask_name")
         write_raster(
             f"{out_path}/{rad_map_name.format(**fmt)}",
             lulc_map,
