@@ -135,6 +135,8 @@ def rasterize_rad_shape(
     shapes = gpd.read_file(shape_path)
     if shapes.crs is None or crs is None:
         raise ValueError("Shape de RAD ou raster de referência sem CRS definido.")
+    if shapes.empty:
+        raise ValueError(f"Shape de RAD sem feições: {shape_path}")
 
     geoms = shapes.to_crs(crs).geometry
     geoms = geoms[geoms.notna() & ~geoms.is_empty].apply(make_valid)

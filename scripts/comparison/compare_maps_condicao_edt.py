@@ -289,6 +289,31 @@ band_condition_map_end, nodata_condition_end = get_raster_band(condition_map_fil
 band_opunit_id_map, _ = get_raster_band(opunit_id_map_file)
 band_bv_base, nodata_bv_base = get_raster_band(bv_final_base)
 band_bv_end, nodata_bv_end = get_raster_band(bv_final_end)
+rad_mask_name = PATHS.get('rad_mask_name')
+rad_mask_enabled = bool(rad_mask_name)
+if rad_mask_enabled:
+    rad_mask_base_path = os.path.join(
+        out_path, rad_mask_name.format(AREA=area, YEAR=base_year)
+    )
+    rad_mask_end_path = os.path.join(
+        out_path, rad_mask_name.format(AREA=area, YEAR=end_year)
+    )
+    if os.path.isfile(rad_mask_base_path):
+        band_rad_base, _ = get_raster_band(rad_mask_base_path)
+    else:
+        print(f'[AVISO] Mascara de RAD de {base_year} nao encontrada; considerando zero pixels RAD.')
+        band_rad_base = np.zeros(band_lulc_base.shape, dtype=np.uint8)
+    if os.path.isfile(rad_mask_end_path):
+        band_rad_end, _ = get_raster_band(rad_mask_end_path)
+    else:
+        print(f'[AVISO] Mascara de RAD de {end_year} nao encontrada; considerando zero pixels RAD.')
+        band_rad_end = np.zeros(band_lulc_end.shape, dtype=np.uint8)
+    if band_rad_base.shape != band_lulc_base.shape:
+        raise ValueError(f'Mascara de RAD de {base_year} desalinhada com o raster LULC.')
+    if band_rad_end.shape != band_lulc_end.shape:
+        raise ValueError(f'Mascara de RAD de {end_year} desalinhada com o raster LULC.')
+    mask_rad_base = band_rad_base == 1
+    mask_rad_end = band_rad_end == 1
 
 #Converte o mapa de condicao para classes
 bins = [(i+1)*20+0.1 for i in range(n_condition_classes)]
@@ -346,39 +371,45 @@ df = pd.DataFrame({
     f'Soma_BV_base_{base_year}': band_bv_base[mask_validos],
     f'Soma_BV_end_{end_year}': band_bv_end[mask_validos],
 })
+group_columns = [
+    'OpUnit',
+    f'LULC_{base_year}',
+    f'LULC_{end_year}',
+    'IBGE',
+    f'Condicao_{base_year}',
+    f'Condicao_{end_year}',
+]
+if rad_mask_enabled:
+    rad_base_column = f'RAD_{base_year}'
+    rad_end_column = f'RAD_{end_year}'
+    df[rad_base_column] = mask_rad_base[mask_validos].astype(np.uint8)
+    df[rad_end_column] = mask_rad_end[mask_validos].astype(np.uint8)
+    df[f'Qtd_pixels_RAD_{base_year}'] = df[rad_base_column]
+    df[f'Qtd_pixels_RAD_{end_year}'] = df[rad_end_column]
+    group_columns.extend([rad_base_column, rad_end_column])
 
 # Conta as repetições de cada combinação
-df['Qtd_pixels'] = df.groupby([
-                           'OpUnit',
-                           f'LULC_{base_year}',
-                           f'LULC_{end_year}',
-                        #    'Sec_Veg',
-                           'IBGE',
-                           f'Condicao_{base_year}',
-                           f'Condicao_{end_year}',
-                        #    'Classe_Borda',
-                        #    'Classe_Queimada',
-                           #'Area m2'
-                           ])['OpUnit'].transform('count')
+df['Qtd_pixels'] = df.groupby(
+    group_columns, dropna=not rad_mask_enabled
+)['OpUnit'].transform('count')
 
-df = df.groupby([
-                'OpUnit',
-                f'LULC_{base_year}',
-                f'LULC_{end_year}',
-                # 'Sec_Veg',
-                'IBGE',
-                f'Condicao_{base_year}',
-                f'Condicao_{end_year}',
-                # 'Classe_Borda',
-                # 'Classe_Queimada',
-                'Qtd_pixels'
-                ], as_index=False)[
-                    [
-                        'Area m2',
-                        f'Soma_BV_base_{base_year}',
-                        f'Soma_BV_end_{end_year}',
-                    ]
-                ].sum()
+df = df.groupby(
+    group_columns + ['Qtd_pixels'],
+    as_index=False,
+    dropna=not rad_mask_enabled,
+)[
+    [
+        'Area m2',
+        f'Soma_BV_base_{base_year}',
+        f'Soma_BV_end_{end_year}',
+        *(
+            [
+                f'Qtd_pixels_RAD_{base_year}',
+                f'Qtd_pixels_RAD_{end_year}',
+            ] if rad_mask_enabled else []
+        ),
+    ]
+].sum()
 
 # Para obter as combinações únicas
 combinacoes_unicas = df.drop_duplicates().reset_index(drop=True)
@@ -398,6 +429,8 @@ combinacoes_unicas = df.drop_duplicates().reset_index(drop=True)
 combinacoes_unicas.loc[combinacoes_unicas[f'Condicao_{base_year}'] == nodata_condition_base, f'Condicao_{base_year}'] = None
 combinacoes_unicas.loc[combinacoes_unicas[f'Condicao_{end_year}'] == nodata_condition_end, f'Condicao_{end_year}'] = None
 
+combinacoes_unicas[f'Soma_BV_base_{base_year}'] = (combinacoes_unicas[f'Soma_BV_base_{base_year}'] / 100).round(2)
+combinacoes_unicas[f'Soma_BV_end_{end_year}'] = (combinacoes_unicas[f'Soma_BV_end_{end_year}'] / 100).round(2)
 combinacoes_unicas['Area m2'] = (combinacoes_unicas['Area m2'] / 10).round(2)
 
 combinacoes_unicas['OpUnit'] = combinacoes_unicas['OpUnit'].replace(uni_op[area])

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import yaml
 
 from shared.functions import clip_raster, create_dir, get_raster_band
@@ -64,12 +66,22 @@ def main() -> None:
         max_value=vmax,
     )
 
-    # Áreas de RAD (opcional)
+    # Áreas de RAD são opcionais; sem geometria ou saída configurada, não são aplicadas.
     rad_shape = paths.get("rad_shape_file")
-    if rad_shape:
-        rad_mask = rasterize_rad_shape(
-            rad_shape.format(**fmt), lulc_map, data["rad_coverage_threshold"]
-        )
+    rad_mask_name = paths.get("rad_mask_name")
+    rad_mask = None
+    if rad_shape and rad_mask_name:
+        rad_shape_path = Path(rad_shape.format(**fmt))
+        if rad_shape_path.is_file():
+            rad_mask = rasterize_rad_shape(
+                str(rad_shape_path), lulc_map, data["rad_coverage_threshold"]
+            )
+        else:
+            print(f"[AVISO] Arquivo RAD não encontrado; nenhum valor RAD aplicado: {rad_shape_path}")
+    elif rad_shape:
+        print("[AVISO] rad_mask_name não configurado; valores RAD não serão aplicados.")
+
+    if rad_mask is not None:
         # Pixels onde o valor de RAD foi de fato aplicado (1 = RAD, 0 = nodata)
         rad_applied = rad_mask & (bv_final != nodata_bv)
         bv_final = apply_rad_value(
@@ -80,9 +92,12 @@ def main() -> None:
             min_value=vmin,
             max_value=vmax,
         )
-        rad_map_name = paths.get("rad_mask_name")
+    else:
+        rad_applied = None
+
+    if rad_mask_name and rad_applied is not None:
         write_raster(
-            f"{out_path}/{rad_map_name.format(**fmt)}",
+            f"{out_path}/{rad_mask_name.format(**fmt)}",
             lulc_map,
             rad_applied,
             "Pixels com valor de RAD aplicado (1 = RAD)",

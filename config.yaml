@@ -30,7 +30,7 @@ Paths:
   bv_map_file: "map_biotic_value_{AREA}_{YEAR}.tif"                   # Caminho para o arquivo raster de BV values -(OBRIGATORIO).
   bv_final_map_file: "map_biotic_value_final_{AREA}_{YEAR}.tif"       # Caminho para o arquivo raster de BV values final -(OBRIGATORIO).
   biotic_value_table: "inputs/Planilhas/mapbiomas_id_bv.csv"          # Tabela MapBiomas -> BV (colunas id_class,bv).
-  rad_shape_file: "inputs/Shapes_rad/Veg_RAD_PA_2024.shp"             # Único shape RAD; rasterizado no grid do MapBiomas.
+  rad_shape_file: "inputs/Shapes_rad/Veg_RAD_{AREA}_{YEAR}.shp"             # Único shape RAD; rasterizado no grid do MapBiomas.
   rad_mask_name: "map_rad_mask_{AREA}_{YEAR}.tif"                     # Nome do arquivo raster da máscara de RAD aplicado reclassificação.
   milhao_map_file_base: map_weights_milhao_{BASE_YEAR}.tif     # Caminho para o mapa de condicao ano base-(OBRIGATORIO).
   milhao_map_file_end: map_weights_milhao_{END_YEAR}.tif       # Caminho para o mapa de condicao ano final-(OBRIGATORIO).
