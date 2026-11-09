@@ -6,17 +6,17 @@
 
 services:
 
-  npi_GRI:
+  npi_GRI_test:
     build:
       context: .
       dockerfile: Dockerfile
     image: npi-geo:latest
-    container_name: npi_GRI
+    container_name: npi_GRI_test
     volumes:
       - ./:/app:delegated
     working_dir: /app
     #environment:
     #  - PYTHONUNBUFFERED=1
-    command: ["python3", "scripts/bvalue/make_map_biotic_value.py"]
-    #command: ["python3", "scripts/gri/GRI_106_107.py"]
+    #command: ["python3", "scripts/bvalue/make_map_biotic_value.py"]
+    command: ["python3", "scripts/gri/gri_tables.py"]
     restart: "no"
