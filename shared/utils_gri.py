@@ -215,10 +215,34 @@ def calcular_balanco(FUCA, antBase, antEnd, base_year, end_year):
     return SaidaBalanco.sort_values(by=['OpUnit', 'ordClasse', 'Classe']).drop(columns=['ordClasse'])
 
 
+def _validate_rad_columns(data, col_rad_base, col_rad_end):
+    """Valida e converte os indicadores RAD; retorna False se ambos estiverem ausentes."""
+    present = (col_rad_base in data.columns, col_rad_end in data.columns)
+    if not any(present):
+        return False
+    if not all(present):
+        raise ValueError(
+            f'Tabela de comparação precisa conter ambas as colunas RAD: '
+            f'{col_rad_base} e {col_rad_end}.'
+        )
+
+    for column in (col_rad_base, col_rad_end):
+        data[column] = pd.to_numeric(data[column], errors='raise')
+        if (
+            data[column].isna().any()
+            or not np.isfinite(data[column]).all()
+            or not data[column].isin([0, 1]).all()
+        ):
+            raise ValueError(f'A coluna {column} deve conter apenas valores 0 ou 1.')
+    return True
+
+
 def calcular_balanco_bv(FUCA, antBase, antEnd, base_year, end_year):
-    """Calcula o balanço de BV natural, incluindo variações dentro de áreas naturais."""
+    """Calcula balanços de BV natural e RAD, incluindo as variações entre anos."""
     col_bv_base = f'Soma_BV_base_{base_year}'
     col_bv_end = f'Soma_BV_end_{end_year}'
+    col_rad_base = f'RAD_{base_year}'
+    col_rad_end = f'RAD_{end_year}'
     missing_columns = [
         col for col in (col_bv_base, col_bv_end) if col not in FUCA.columns
     ]
@@ -254,16 +278,14 @@ def calcular_balanco_bv(FUCA, antBase, antEnd, base_year, end_year):
     )
     natural_both_years = is_nat_base & is_nat_end
     bv_change = data[col_bv_end] - data[col_bv_base]
-    data['Ganho'] = np.where(
-        ~is_nat_base & is_nat_end,
-        data[col_bv_end],
-        np.where(natural_both_years, bv_change.clip(lower=0), 0),
-    )
-    data['Perda'] = np.where(
-        is_nat_base & ~is_nat_end,
-        data[col_bv_base],
-        np.where(natural_both_years, (-bv_change).clip(lower=0), 0),
-    )
+    gained_natural = ~is_nat_base & is_nat_end
+    lost_natural = is_nat_base & ~is_nat_end
+    data['Ganho'] = 0.0
+    data.loc[gained_natural, 'Ganho'] = data.loc[gained_natural, col_bv_end]
+    data.loc[natural_both_years, 'Ganho'] = bv_change.clip(lower=0)
+    data['Perda'] = 0.0
+    data.loc[lost_natural, 'Perda'] = data.loc[lost_natural, col_bv_base]
+    data.loc[natural_both_years, 'Perda'] = (-bv_change).clip(lower=0)
     gain_loss_by_class = (
         data.groupby(['OpUnit', 'ReIBGE'], as_index=False)[['Ganho', 'Perda']]
         .sum()
@@ -315,6 +337,63 @@ def calcular_balanco_bv(FUCA, antBase, antEnd, base_year, end_year):
         Perda_pct=np.nan,
     )
 
+    balance_rad = pd.DataFrame()
+    if _validate_rad_columns(data, col_rad_base, col_rad_end):
+        rad_base = data[col_rad_base] == 1
+        rad_end = data[col_rad_end] == 1
+        active_rad = rad_base | rad_end
+        if active_rad.any():
+            rad_change = data[col_bv_end] - data[col_bv_base]
+            entered_rad = ~rad_base & rad_end
+            left_rad = rad_base & ~rad_end
+            remained_rad = rad_base & rad_end
+            rad_gain = np.where(
+                entered_rad,
+                data[col_bv_end],
+                np.where(remained_rad, rad_change.clip(lower=0), 0),
+            )
+            rad_loss = np.where(
+                left_rad,
+                data[col_bv_base],
+                np.where(remained_rad, (-rad_change).clip(lower=0), 0),
+            )
+            rad_opunits = data.loc[active_rad, ['OpUnit']].drop_duplicates()
+            rad_base_bv = (
+                data[rad_base]
+                .groupby('OpUnit', as_index=False)[col_bv_base]
+                .sum()
+                .rename(columns={col_bv_base: bv_base_name})
+            )
+            rad_end_bv = (
+                data[rad_end]
+                .groupby('OpUnit', as_index=False)[col_bv_end]
+                .sum()
+                .rename(columns={col_bv_end: bv_end_name})
+            )
+            rad_changes = data[['OpUnit']].copy()
+            rad_changes['Ganho'] = rad_gain
+            rad_changes['Perda'] = rad_loss
+            rad_gain_loss = rad_changes.groupby(
+                'OpUnit', as_index=False
+            )[['Ganho', 'Perda']].sum()
+            balance_rad = (
+                rad_opunits.merge(rad_base_bv, on='OpUnit', how='left')
+                .merge(rad_gain_loss, on='OpUnit', how='left')
+                .merge(rad_end_bv, on='OpUnit', how='left')
+                .fillna(0)
+            )
+            balance_rad['Ganho_pct'] = np.where(
+                balance_rad[bv_end_name] > 0,
+                balance_rad['Ganho'] / balance_rad[bv_end_name],
+                0,
+            )
+            balance_rad['Perda_pct'] = np.where(
+                balance_rad[bv_base_name] > 0,
+                balance_rad['Perda'] / balance_rad[bv_base_name],
+                0,
+            )
+            balance_rad['ReIBGE'] = 'RAD'
+
     balance_total = (
         data.groupby('OpUnit', as_index=False)[[col_bv_base, col_bv_end]]
         .sum()
@@ -352,10 +431,10 @@ def calcular_balanco_bv(FUCA, antBase, antEnd, base_year, end_year):
     ]
     frames = [
         frame.rename(columns=rename_columns)
-        for frame in (balance_natural, balance_anthropic, balance_total)
+        for frame in (balance_natural, balance_anthropic, balance_rad, balance_total)
     ]
     output = pd.concat(frames, ignore_index=True)[columns_order]
-    class_order = {'Antrópico': 2, 'Total': 3}
+    class_order = {'RAD': 2, 'Antrópico': 3, 'Total': 4}
     output['ordClasse'] = output['Classe'].map(class_order).fillna(1)
 
     return output.sort_values(
