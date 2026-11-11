@@ -120,11 +120,11 @@ def apply_rad_value(
 def rasterize_rad_shape(
     shape_path: str,
     reference_path: str,
-    coverage_threshold: float,
+    coverage_threshold: float = 0.5,
     factor: int = 10,
     tile_size: int = 256,
 ) -> np.ndarray:
-    """Máscara dos pixels com cobertura RAD >= limiar (sobre-amostragem factor×factor)."""
+    """Máscara dos pixels com cobertura RAD >= limiar, estimada por subpixels."""
     if not 0 < coverage_threshold <= 1:
         raise ValueError("O limiar de cobertura RAD deve estar no intervalo (0, 1].")
 
@@ -146,8 +146,7 @@ def rasterize_rad_shape(
         raise ValueError(f"Shape de RAD sem polígonos válidos: {shape_path}")
 
     sindex = geoms.sindex
-    # Contagem inteira de células evita erro de comparação em float (ex.: 0.7 em float32).
-    min_cells = int(np.ceil(coverage_threshold * factor**2 - 1e-9))
+    min_coverage = np.ceil(coverage_threshold * factor**2 - 1e-9) / factor**2
     mask = np.zeros((height, width), dtype=bool)
 
     for row in range(0, height, tile_size):
@@ -168,7 +167,8 @@ def rasterize_rad_shape(
                 dtype=np.uint8,
             )
             count = fine.reshape(th, factor, tw, factor).sum(axis=(1, 3), dtype=np.uint16)
-            mask[row : row + th, col : col + tw] = count >= min_cells
+            coverage = count / factor**2
+            mask[row : row + th, col : col + tw] = coverage >= min_coverage
 
     return mask
 
