@@ -448,6 +448,8 @@ combinacoes_unicas = df.drop_duplicates().reset_index(drop=True)
 combinacoes_unicas.loc[combinacoes_unicas[f'Condicao_{base_year}'] == nodata_condition_base, f'Condicao_{base_year}'] = None
 combinacoes_unicas.loc[combinacoes_unicas[f'Condicao_{end_year}'] == nodata_condition_end, f'Condicao_{end_year}'] = None
 
+combinacoes_unicas[f'Soma_BV_base_{base_year}'] = (combinacoes_unicas[f'Soma_BV_base_{base_year}'] / 100).round(2)
+combinacoes_unicas[f'Soma_BV_end_{end_year}'] = (combinacoes_unicas[f'Soma_BV_end_{end_year}'] / 100).round(2)
 combinacoes_unicas['Area m2'] = (combinacoes_unicas['Area m2'] / 10).round(2)
 
 combinacoes_unicas['OpUnit'] = combinacoes_unicas['OpUnit'].replace(uni_op[area])
