@@ -1,3 +1,4 @@
+import os
 import sys
 import yaml
 import pandas as pd
@@ -286,6 +287,31 @@ band_condition_map_end, nodata_condition_end = get_raster_band(condition_map_fil
 band_opunit_id_map, _ = get_raster_band(opunit_id_map_file)
 band_bv_base, nodata_bv_base = get_raster_band(bv_final_base)
 band_bv_end, nodata_bv_end = get_raster_band(bv_final_end)
+rad_mask_name = PATHS.get('rad_mask_name')
+rad_mask_enabled = bool(rad_mask_name)
+if rad_mask_enabled:
+    rad_mask_base_path = os.path.join(
+        out_path, rad_mask_name.format(AREA=area, YEAR=base_year)
+    )
+    rad_mask_end_path = os.path.join(
+        out_path, rad_mask_name.format(AREA=area, YEAR=end_year)
+    )
+    if os.path.isfile(rad_mask_base_path):
+        band_rad_base, _ = get_raster_band(rad_mask_base_path)
+    else:
+        print(f'[AVISO] Mascara de RAD de {base_year} nao encontrada; considerando zero pixels RAD.')
+        band_rad_base = np.zeros(band_lulc_base.shape, dtype=np.uint8)
+    if os.path.isfile(rad_mask_end_path):
+        band_rad_end, _ = get_raster_band(rad_mask_end_path)
+    else:
+        print(f'[AVISO] Mascara de RAD de {end_year} nao encontrada; considerando zero pixels RAD.')
+        band_rad_end = np.zeros(band_lulc_end.shape, dtype=np.uint8)
+    if band_rad_base.shape != band_lulc_base.shape:
+        raise ValueError(f'Mascara de RAD de {base_year} desalinhada com o raster LULC.')
+    if band_rad_end.shape != band_lulc_end.shape:
+        raise ValueError(f'Mascara de RAD de {end_year} desalinhada com o raster LULC.')
+    mask_rad_base = band_rad_base == 1
+    mask_rad_end = band_rad_end == 1
 
 #Converte o mapa de condicao para classes
 bins = [(i+1)*20+0.1 for i in range(n_condition_classes)]
@@ -333,6 +359,9 @@ lista_matrizes = [band_opunit_id_map,
                     band_perc_area,
                     band_bv_base,
                     band_bv_end]
+if rad_mask_enabled:
+    lista_matrizes.extend([mask_rad_base, mask_rad_end])
+
 stacked = np.stack(lista_matrizes, axis=-1) # shape será (x, y, 6)
 
 # Agora convertemos isso em um DataFrame
@@ -353,42 +382,53 @@ df = pd.DataFrame(dados, columns=[
                            #    'Classe_Queimada',
                            'Area m2',
                            f'Soma_BV_base_{base_year}',
-                           f'Soma_BV_end_{end_year}'])
+                           f'Soma_BV_end_{end_year}',
+                           *(
+                               [f'RAD_{base_year}', f'RAD_{end_year}']
+                               if rad_mask_enabled else []
+                           )])
 
 df = df[df[f'LULC_{end_year}'] != 0]
 
-# Conta as repetições de cada combinação
-df['Qtd_pixels'] = df.groupby([
-                           'OpUnit',
-                           f'LULC_{base_year}',
-                           f'LULC_{end_year}',
-                        #    'Sec_Veg',
-                           'IBGE',
-                           f'Condicao_{base_year}',
-                           f'Condicao_{end_year}',
-                        #    'Classe_Borda',
-                        #    'Classe_Queimada',
-                           #'Area m2'
-                           ])['OpUnit'].transform('count')
+group_columns = [
+    'OpUnit',
+    f'LULC_{base_year}',
+    f'LULC_{end_year}',
+    'IBGE',
+    f'Condicao_{base_year}',
+    f'Condicao_{end_year}',
+]
+if rad_mask_enabled:
+    rad_base_column = f'RAD_{base_year}'
+    rad_end_column = f'RAD_{end_year}'
+    df[rad_base_column] = df[rad_base_column].astype(np.uint8)
+    df[rad_end_column] = df[rad_end_column].astype(np.uint8)
+    df[f'Qtd_pixels_RAD_{base_year}'] = df[rad_base_column]
+    df[f'Qtd_pixels_RAD_{end_year}'] = df[rad_end_column]
+    group_columns.extend([rad_base_column, rad_end_column])
 
-df = df.groupby([
-                'OpUnit',
-                f'LULC_{base_year}',
-                f'LULC_{end_year}',
-                # 'Sec_Veg',
-                'IBGE',
-                f'Condicao_{base_year}',
-                f'Condicao_{end_year}',
-                # 'Classe_Borda',
-                # 'Classe_Queimada',
-                'Qtd_pixels'
-                ], as_index=False)[
-                    [
-                        'Area m2',
-                        f'Soma_BV_base_{base_year}',
-                        f'Soma_BV_end_{end_year}',
-                    ]
-                ].sum()
+# Conta as repetições de cada combinação
+df['Qtd_pixels'] = df.groupby(
+    group_columns, dropna=not rad_mask_enabled
+)['OpUnit'].transform('count')
+
+df = df.groupby(
+    group_columns + ['Qtd_pixels'],
+    as_index=False,
+    dropna=not rad_mask_enabled,
+)[
+    [
+        'Area m2',
+        f'Soma_BV_base_{base_year}',
+        f'Soma_BV_end_{end_year}',
+        *(
+            [
+                f'Qtd_pixels_RAD_{base_year}',
+                f'Qtd_pixels_RAD_{end_year}',
+            ] if rad_mask_enabled else []
+        ),
+    ]
+].sum()
 
 # Para obter as combinações únicas
 combinacoes_unicas = df.drop_duplicates().reset_index(drop=True)
