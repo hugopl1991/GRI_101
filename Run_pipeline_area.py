@@ -194,7 +194,7 @@ if __name__ == "__main__":
     build_needed = needs_rebuild(force=args.rebuild)
 
     # 1. Rodar a sequência do ano base
-    update_config_year(args.base_year, area=args.area)
+    update_config_year(args.base_year, base_year_compare=args.base_year, area=args.area)
     run_docker_compose("docker-compose_raster.yml", build=build_needed)
     if build_needed:
         _save_build_hash()
