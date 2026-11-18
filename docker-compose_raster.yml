@@ -75,17 +75,3 @@ services:
     depends_on:
       npi_edge_weights:
         condition: service_completed_successfully
-
-  npi_biotic_value:
-    image: npi-geo:latest
-    container_name: npi_biotic_value
-    volumes:
-      - ./:/app:delegated
-    working_dir: /app
-    #environment:
-    #  - PYTHONUNBUFFERED=1
-    command: ["python3", "scripts/bvalue/make_map_biotic_value.py"]
-    restart: "no"
-    depends_on:
-      npi_com_weights:
-        condition: service_completed_successfully    

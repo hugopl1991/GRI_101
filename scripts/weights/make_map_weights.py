@@ -87,6 +87,13 @@ fire_weight = fire_weight_map_file.format(AREA=area,YEAR=year)
 
 lulc_map = lulc_map_file.format(AREA=area,YEAR=year)
 
+if year == DATA['base_year_compare']:
+    map_weights_100 = (f"{PATHS['condition_map_file_base'].format(BASE_YEAR=year)}")
+    map_weights_milhao = (f"{PATHS['milhao_map_file_base'].format(BASE_YEAR=year)}")
+else:
+    map_weights_100 = (f"{PATHS['condition_map_file_end'].format(END_YEAR=year)}")
+    map_weights_milhao = (f"{PATHS['milhao_map_file_end'].format(END_YEAR=year)}")
+
 if shp_file is not None:
    sec_veg_weight = clip_raster(raster_path=sec_veg_weight,
                           shp_path=shp_file,
@@ -108,8 +115,6 @@ if shp_file is not None:
                           tmp_path=tmp_path,
                           all_touched=all_touched)
 
-
-# === INÍCIO DO BLOCO SUBSTITUTO ===
 band_sec_veg_weight, nd_sec = get_raster_band(sec_veg_weight)
 band_edge_weight, nd_edge = get_raster_band(edge_weight)
 band_fire_weight, nd_fire = get_raster_band(fire_weight)
@@ -122,19 +127,35 @@ nd_fire = nd_fire if nd_fire is not None else nodata_edge
 band_sec_veg_weight = band_sec_veg_weight.astype('int32')
 band_edge_weight = band_edge_weight.astype('int32')
 band_fire_weight = band_fire_weight.astype('int32')
+# mask1 = (band_sec_veg_weight == nd_sec) & (band_lulc_map == id_class)
+# mask_zero = (band_sec_veg_weight == nd_sec) & (band_lulc_map != id_class)
 
 mask1 = (band_sec_veg_weight == nd_sec) & np.isin(band_lulc_map, id_class)
 mask_zero = (band_sec_veg_weight == nd_sec) & ~np.isin(band_lulc_map, id_class)
 
+# mask_edge = (band_edge_weight == 0)
+# mask_fire = (band_fire_weight == 0)
+
+# mask_intersection = mask_sec_veg & mask_edge & mask_fire
 sec_veg_weight_masked = band_sec_veg_weight.copy()
 sec_veg_weight_masked[mask1] = 100
 sec_veg_weight_masked[mask_zero] = 1
+# print("sec_veg_weight_masked:")
+# print(sec_veg_weight_masked)
 
 # Máscara de Fundo (usa os metadados lidos dinamicamente)
 mask_fundo = (band_edge_weight == nd_edge) | (band_fire_weight == nd_fire) | (band_lulc_map == nd_lulc)
 
+# sec_veg_weight_masked = np.where(mask_sec_veg, 1, band_sec_veg_weight)
+# sec_veg_weight_masked = np.where(mask_intersection, 100, sec_veg_weight_masked)
+# edge_weight_masked = np.where(mask_edge, 1, band_edge_weight)
+# fire_weight_masked = np.where(mask_fire, 1, band_fire_weight)
+# del mask1, mask_zero#, mask_edge, mask_fire
+
 # Multiplicação
 weights_result = sec_veg_weight_masked * band_edge_weight * band_fire_weight
+# weights_result = weights_result.astype('int32')
+#del sec_veg_weight_masked, band_edge_weight, band_fire_weight
 
 del mask1, mask_zero, sec_veg_weight_masked, band_edge_weight, band_fire_weight
 
@@ -142,13 +163,31 @@ del mask1, mask_zero, sec_veg_weight_masked, band_edge_weight, band_fire_weight
 # RASTER 1: "Milhão" (Valores válidos de 0 a 1.000.000)
 # =================================================================
 final_weight_milhao = weights_result.astype('int32')
-final_weight_milhao[mask_fundo] = nodata_cond 
+final_weight_milhao[mask_fundo] = nodata_cond  # Define o valor de NoData para os pixels de fundo
+
+# print(sec_veg_weight_masked[14638][29993])
+# print(band_edge_weight[14638][29993])
+# print(band_fire_weight[14638][29993])
+# print(weights_result[14638][29993])
+# print(final_weight[14638][29993])
+
+# Seleciona 100 elementos aleatórios
+# elementos_aleatorios = np.random.choice(weights_result.flatten(), size=1000, replace=False)
+
+# print("1000 elementos aleatórios:")
+# print(elementos_aleatorios)
+# print('Elementos')
+# print('borda peso',band_edge_weight[14292][18297],type(band_edge_weight[14292][18297]))
+# print('queim peso',band_fire_weight[14292][18297],type(band_fire_weight[14292][18297]))
+# print('veg sec peso',sec_veg_weight_masked[14292][18297],type(sec_veg_weight_masked[14292][18297]))
+# print('peso final',weights_result[14292][18297],type(weights_result[14292][18297]))
+# print('multiplicacao',band_edge_weight[14292][18297]*band_fire_weight[14292][18297]*sec_veg_weight_masked[14292][18297])
 
 make_raster_from_matrix(band=final_weight_milhao,
                         raster_std=sec_veg_weight,
                         nodata_value = nodata_cond,
                         tmp_path= out_path,
-                        final_name = f"map_weights_milhao_{year}.tif",
+                        final_name = map_weights_milhao,
                         descriptions = 'Raster de pesos de Veg Sec, Borda e Queimadas',
                         dtype = 'int32') 
 
@@ -162,7 +201,7 @@ make_raster_from_matrix(band=final_weight_100,
                         raster_std=sec_veg_weight,
                         nodata_value = nodata_cond,
                         tmp_path= out_path,
-                        final_name = f"map_weights_100_{year}.tif",
+                        final_name = map_weights_100,
                         descriptions = 'Raster de pesos de Veg Sec, Borda e Queimadas',
                         dtype = 'uint8')
 

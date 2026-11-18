@@ -7,6 +7,7 @@ import sys
 import yaml
 import pandas as pd
 import numpy as np
+import rasterio
 import rasterio.features
 from shapely.geometry import shape, box
 import warnings
@@ -17,7 +18,7 @@ warnings.filterwarnings("ignore")
 from shared.functions import *
 from shared.opunit_functions import *
 
-def obtem_legendas(nome_arquivo):
+def get_legends(nome_arquivo):
     """
     Obtem as legendas do arquivo de legenda
     """
@@ -160,7 +161,7 @@ out_path = create_dir(out_path)
 uni_op = get_Opunit_id(opunit_file=opunit_id_csv_file)
 dict_opunit_metadata = get_Opunit_metadata(opunit_metadata_file)
 
-dict_lulc, dict_ibge, dict_fire, dict_edge, dict_condicao = obtem_legendas(legendas_file)
+dict_lulc, dict_ibge, dict_fire, dict_edge, dict_condicao = get_legends(legendas_file)
 
 if n_condition_classes != len(dict_condicao):
     print(f'Numero de classes de condicao ({n_condition_classes}) diferente do numero de classes na legenda (criando legenda artificialmente)')
@@ -195,13 +196,17 @@ area_raster = clip_raster(raster_path=area_raster,
 #                           all_touched=all_touched)
 
 #Recorta mapa de condicao
-condition_map_file_base = condition_map_file_base.format(AREA=area,BASE_YEAR=base_year)
+condition_map_file_base = os.path.join(
+    out_path, condition_map_file_base.format(AREA=area, BASE_YEAR=base_year)
+)
 condition_map_file_base = clip_raster(raster_path=condition_map_file_base,
                           shp_path=shp_file,
                           tmp_path=tmp_path,
                           all_touched=all_touched)
 
-condition_map_file_end = condition_map_file_end.format(AREA=area,END_YEAR=end_year)
+condition_map_file_end = os.path.join(
+    out_path, condition_map_file_end.format(AREA=area, END_YEAR=end_year)
+)
 condition_map_file_end = clip_raster(raster_path=condition_map_file_end,
                           shp_path=shp_file,
                           tmp_path=tmp_path,
@@ -229,7 +234,7 @@ opunit_id_map_file = clip_raster(raster_path=opunit_id_map_file,
                           all_touched=all_touched)
 
 #recorta shape do ibge com o estado
-gdal.PushErrorHandler(gdal_error_handler)
+gdal.PushErrorHandler(gdal_error_handler)  # Remove the default error handler to suppress GDAL warnings
 try:
     path_shape_fito = clip_shp_w_shp(shp_t_clip=fito_file,
                             cut_shp=state_shape_file,
@@ -273,12 +278,9 @@ band_condition_map_end = np.digitize(band_condition_map_end, bins, right=True) +
 print(len(list_indices))
 
 # Calcula a area total de cobertura %
-
 geom = read_dissolve_shp(shp_file)
-
 # band_perc = fractional_pixel_weights(raster_lulc_end, geom, list_indices)
 band_perc = fractional_pixel_weights_optimized(raster_lulc_end, geom)
-
 band_perc_area = band_perc * band_area_raster.astype(np.float64, copy=False)
 
 # Mascara com os pixels validos (LULC final != 0) -- usada para filtrar
@@ -287,6 +289,11 @@ mask_validos = band_lulc_end != 0
 
 soma_total_area = float(band_perc_area[mask_validos].sum())
 print(f'Soma total de area: {soma_total_area}')
+
+#soma_total_area = 0
+#for ind in list_indices:
+#    soma_total_area += band_perc_area[ind[0]][ind[1]]
+#print(f'Soma total de area: {soma_total_area}')
 
 # df = pd.DataFrame(columns=[#f'LULC_{base_year}',
 #                            f'LULC_{end_year}',
@@ -337,7 +344,11 @@ df = df.groupby([
                 # 'Classe_Borda',
                 # 'Classe_Queimada',
                 'Qtd_pixels'
-                ], as_index=False)['Area m2'].sum()
+                ], as_index=False)[
+                    [
+                        'Area m2',
+                    ]
+                ].sum()
 
 # Para obter as combinações únicas
 combinacoes_unicas = df.drop_duplicates().reset_index(drop=True)

@@ -1,11 +1,11 @@
 """
 Script para gerar as tabelas GRI 106ai e 107ai, bem como a tabela de balanço natural por ReIBGE.
 Baseado no script matlab original, mas reescrito em Python para maior flexibilidade e integração com pandas.
-Funcao reclass_novo: ajuste na logica anterior para ser mais generalista quanto ao dados de entrada.
+Funcao reclass: ajuste na logica anterior para ser mais generalista quanto ao dados de entrada.
 """
 
 import yaml
-from shared.utils_gri import carregar_dados, reclass_novo, gerar_tabelas_intermediarias, calcular_balanco
+from shared.utils_gri import *
 
 def main():
     print("Iniciando processamento...")
@@ -39,7 +39,7 @@ def main():
     OUT_BALANCE = f"{OUT_DIR}/{PATHS['output_balance'].format(AREA=AREA)}"
     
     # 1. Carregar os dados (passando as variáveis parametrizadas)
-    FUCA, Reclass_IBGE, Reclass_geral, Reclass_canga, Reclass_N4N5 = carregar_dados(
+    FUCA, Reclass_IBGE, Reclass_geral, Reclass_canga, Reclass_N4N5 = load_data(
         arquivo_fuca=FILE_TABLE,
         arquivo_reclass=FILE_RECLASS,
         base_year=BASE_YEAR,
@@ -57,11 +57,11 @@ def main():
     col_lulc_base = f'LULC_{BASE_YEAR}'
     col_lulc_end = f'LULC_{END_YEAR}'
 
-    FUCA[col_relulc_base] = reclass_novo(FUCA[col_lulc_base], FUCA['OpUnit'], FUCA['ReIBGE'], Reclass_geral, Reclass_N4N5, Reclass_canga, 'LULC', 'Reclass_LULC')
-    FUCA[col_relulc_end] = reclass_novo(FUCA[col_lulc_end], FUCA['OpUnit'], FUCA['ReIBGE'], Reclass_geral, Reclass_N4N5, Reclass_canga, 'LULC', 'Reclass_LULC')
+    FUCA[col_relulc_base] = reclass(FUCA[col_lulc_base], FUCA['OpUnit'], FUCA['ReIBGE'], Reclass_geral, Reclass_N4N5, Reclass_canga, 'LULC', 'Reclass_LULC')
+    FUCA[col_relulc_end] = reclass(FUCA[col_lulc_end], FUCA['OpUnit'], FUCA['ReIBGE'], Reclass_geral, Reclass_N4N5, Reclass_canga, 'LULC', 'Reclass_LULC')
 
     # 3. Gerar tabelas intermediárias (106ai e 107ai)
-    antBase, antEnd, G106b = gerar_tabelas_intermediarias(
+    antBase, antEnd, G106b = generate_intermediate_tables(
         FUCA, 
         path_out_106=OUT_G106, 
         path_out_107=OUT_G107, 
@@ -75,14 +75,14 @@ def main():
     print("Tabelas intermediárias 106ai e 107ai exportadas.")
 
     # 4. Calcular balanço e exportar final
-    SaidaBalanco = calcular_balanco(FUCA, antBase, antEnd, BASE_YEAR, END_YEAR)
+    SaidaBalanco = calculate_balance(FUCA, antBase, antEnd, BASE_YEAR, END_YEAR)
     SaidaBalanco.to_csv(OUT_BALANCE, 
                         index=False,
                         float_format=FLOAT_FORMAT,
                         sep=SEP,
                         decimal=DECIMAL
                         )
-    
+
     print("Tabela de balanço gerada com sucesso.")
 
 if __name__ == "__main__":

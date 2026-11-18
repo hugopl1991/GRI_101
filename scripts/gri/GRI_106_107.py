@@ -1,6 +1,7 @@
 """
 Script para gerar as tabelas GRI 106ai e 107ai, bem como a tabela de balanço natural por ReIBGE.
 Baseado no script matlab original, mas reescrito em Python para maior flexibilidade e integração com pandas.
+Funcao reclass_novo: ajuste na logica anterior para ser mais generalista quanto ao dados de entrada.
 """
 
 import pandas as pd
@@ -15,26 +16,27 @@ with open('config.yaml', 'r', encoding='utf-8') as f:
 
 PATHS, DATA = cfg['Paths'], cfg['Data']
 
-
 # Formatando os caminhos com a variável de Área
 OUT_DIR = PATHS['out_dir']
 AREA = DATA['area']
-SIZE_PIXEL = DATA['size_pixel']
 BASE_YEAR = DATA['base_year_compare']
 END_YEAR = DATA['end_year']
+SIZE_PIXEL = DATA['size_pixel']
+    
+# Formatos de saída CSV
 SEP = DATA['separator']
 DECIMAL = DATA['decimal_separator']
 FLOAT_FORMAT = DATA['float_format']
 
+# Formatando caminhos dinâmicos entrada/saída
 FILE_RECLASS = PATHS['file_reclass_path'].format(AREA=AREA)
 FILE_TABLE = f"{OUT_DIR}/{PATHS['file_table_comparison'].format(AREA=AREA)}"
-
 OUT_G106 = f"{OUT_DIR}/{PATHS['output_g106'].format(AREA=AREA)}"
 OUT_G107 = f"{OUT_DIR}/{PATHS['output_g107'].format(AREA=AREA)}"
 OUT_LULC_COND = f"{OUT_DIR}/{PATHS['output_lulc_cond'].format(AREA=AREA)}"
 OUT_BALANCE = f"{OUT_DIR}/{PATHS['output_balance'].format(AREA=AREA)}"
-
-def reclass_novo(var, opunit, ibge, lookup_geral, lookup_N4N5, lookup_canga, keycol, valcol):
+    
+def reclass(var, opunit, ibge, lookup_geral, lookup_N4N5, lookup_canga, keycol, valcol):
     """
     Reclassifica uma variável baseada na Unidade Operacional e regras do IBGE.
     """
@@ -67,7 +69,6 @@ def reclass_novo(var, opunit, ibge, lookup_geral, lookup_N4N5, lookup_canga, key
     out[idx_geral] = var_txt[idx_geral].map(dict_geral)
 
     return out
-
 
 def main():
     # Nomes dinâmicos para colunas baseados no ano
@@ -116,12 +117,12 @@ def main():
     teste_opunit = FUCA.loc[FUCA['ReIBGE'] == "Refúgio Vegetacional Montano", 'OpUnit'].unique()
     print(teste_opunit)
 
-    FUCA[col_relulc_base] = reclass_novo(
+    FUCA[col_relulc_base] = reclass(
         FUCA[col_lulc_base], FUCA['OpUnit'], FUCA['ReIBGE'],
         Reclass_canga, Reclass_N4N5, Reclass_canga, 'LULC', 'Reclass_LULC'
     )
 
-    FUCA[col_relulc_end] = reclass_novo(
+    FUCA[col_relulc_end] = reclass(
         FUCA[col_lulc_end], FUCA['OpUnit'], FUCA['ReIBGE'],
         Reclass_canga, Reclass_N4N5, Reclass_canga, 'LULC', 'Reclass_LULC'
     )

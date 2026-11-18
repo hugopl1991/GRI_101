@@ -7,7 +7,7 @@ import pandas as pd
 import numpy as np
 from pathlib import Path
 
-def carregar_dados(arquivo_fuca, arquivo_reclass, base_year, end_year, size_pixel):
+def load_data(arquivo_fuca, arquivo_reclass, base_year, end_year, size_pixel):
     """Lê e prepara os dados brutos das planilhas, tolerando a ausência de abas específicas de PA (geral/canga/N4N5)."""
     try:
         FUCA = pd.read_excel(arquivo_fuca, sheet_name='Sheet1')
@@ -72,7 +72,7 @@ def carregar_dados(arquivo_fuca, arquivo_reclass, base_year, end_year, size_pixe
     return FUCA, Reclass_IBGE, Reclass_geral, Reclass_canga, Reclass_N4N5
 
 
-def reclass_novo(var, opunit, ibge, lookup_geral, lookup_N4N5, lookup_canga, keycol, valcol):
+def reclass(var, opunit, ibge, lookup_geral, lookup_N4N5, lookup_canga, keycol, valcol):
     """Aplica as regras de reclassificação baseadas na Unidade Operacional e IBGE."""
     var_txt = var.astype(str).str.strip()
     opunit_txt = opunit.astype(str).str.strip().str.upper()
@@ -103,7 +103,7 @@ def reclass_novo(var, opunit, ibge, lookup_geral, lookup_N4N5, lookup_canga, key
     return out
 
 
-def gerar_tabelas_intermediarias(FUCA, path_out_106, path_out_107, path_out_reclass, base_year, end_year, sep, decimal, float_format):
+def generate_intermediate_tables(FUCA, path_out_106, path_out_107, path_out_reclass, base_year, end_year, sep, decimal, float_format):
     """Gera e exporta as tabelas 106ai e 107ai usando colunas dinâmicas para os anos."""
     col_relulc_base = f'ReLULC_{base_year}'
     col_relulc_end = f'ReLULC_{end_year}'
@@ -154,7 +154,7 @@ def gerar_tabelas_intermediarias(FUCA, path_out_106, path_out_107, path_out_recl
     return antBase, antEnd, G106b
 
 
-def calcular_balanco(FUCA, antBase, antEnd, base_year, end_year):
+def calculate_balance(FUCA, antBase, antEnd, base_year, end_year):
     """Calcula o balanço natural, antrópico e total por OpUnit usando anos dinâmicos."""
     col_area_base = f'Area{base_year}'
     col_area_end = f'Area{end_year}'

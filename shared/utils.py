@@ -25,7 +25,7 @@ def remove_if_exists(path):
         try: os.remove(path)
         except OSError: pass
 
-def calcular_tile_size_dinamico(max_ram, workers, bytes_px, blocksize, tile_min):
+def calculate_dynamic_tile_size(max_ram, workers, bytes_px, blocksize, tile_min):
     """
     Funcao que calcula o tamanho do tile dinamicamente baseado na memoria RAM livre.
     Entrada:
@@ -46,7 +46,7 @@ def calcular_tile_size_dinamico(max_ram, workers, bytes_px, blocksize, tile_min)
     print(f"\n[INFO] RAM Livre: {ram_livre / (1024**3):.1f} GB | Tile ajustado: {tile_final}x{tile_final}")
     return tile_final
 
-def clipar_por_shapefile(in_raster, shp_path, out_clip, tile_size, cfg_global):
+def clip_raster_by_shapefile(in_raster, shp_path, out_clip, tile_size, cfg_global):
     """
     Funcao que recorta o raster, por tiles, usando a geometria do shapefile.
     Entrada:

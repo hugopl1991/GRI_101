@@ -4,7 +4,7 @@ import pandas as pd
 import rasterio
 from rasterio.warp import Resampling, reproject
 from rasterio.windows import Window
-from shared.utils import calcular_tile_size_dinamico, remove_if_exists, clipar_por_shapefile
+from shared.utils import calculate_dynamic_tile_size, remove_if_exists, clip_raster_by_shapefile
 
 with open('config.yaml', 'r', encoding='utf-8') as f:
     cfg = yaml.safe_load(f)
@@ -22,7 +22,7 @@ df_regras = pd.read_csv(PATHS['tabela_csv']) # Caminho para o arquivo CSV conten
 CLASS_MIN, CLASS_MAX = df_regras['Class'].min(), df_regras['Class'].max()
 MAPA_COND = df_regras['Cond'].to_numpy(dtype=np.int16)
 
-def reprojetar_modis():
+def reproject_modis():
     """
     Funcao que reprojeta o raster MODIS de queimadas para a mesma grade
     (transform/CRS) do raster de referencia (LULC).
@@ -60,7 +60,7 @@ def _process_win(args_extracao):
         cond[(l_tile == lulc.nodata) | (b_tile == DATA['nodata'])] = DATA['nodata']
         return win, cond
 
-def gerar_mapa_condicao(t_size):
+def generate_condition_map(t_size):
     """
     Funcao que gera o mapa de condicao de queimadas em paralelo, por janelas,
     aplicando a tabela de regras sobre o raster MODIS reprojetado.
@@ -86,9 +86,9 @@ def gerar_mapa_condicao(t_size):
             dst.write(cond, 1, window=win)
 
 if __name__ == "__main__":
-    t_size = calcular_tile_size_dinamico(DATA['max_ram_usage'], WORKERS, DATA['byte_pixel'], DATA['blocksize'], DATA['tile_size_min'])
-    reprojetar_modis()
-    gerar_mapa_condicao(t_size)
+    t_size = calculate_dynamic_tile_size(DATA['max_ram_usage'], WORKERS, DATA['byte_pixel'], DATA['blocksize'], DATA['tile_size_min'])
+    reproject_modis()
+    generate_condition_map(t_size)
     remove_if_exists(OUT_REPROJ)
-    #clipar_por_shapefile(OUT_WEIGHT, SHP_PATH, OUT_CLIP, t_size, DATA)
+    #clip_raster_by_shapefile(OUT_WEIGHT, SHP_PATH, OUT_CLIP, t_size, DATA)
     print("\n[OK] Queimadas concluida!")

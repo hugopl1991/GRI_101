@@ -5,7 +5,7 @@ import rasterio
 from rasterio.features import geometry_mask
 from rasterio.windows import Window
 from scipy.ndimage import distance_transform_edt
-from shared.utils import calcular_tile_size_dinamico, remove_if_exists, clipar_por_shapefile
+from shared.utils import calculate_dynamic_tile_size, remove_if_exists, clip_raster_by_shapefile
 
 with open('config.yaml', 'r', encoding='utf-8') as f:
     cfg = yaml.safe_load(f)
@@ -26,7 +26,7 @@ else:
     amp = DATA['dist_max_pixel'] - DATA['cond_borda']
     k = -np.log(0.5 / amp) / (DATA['dist_max_metros'] / DATA['size_pixel'])
 
-def _worker_processa_tile(args_extracao):
+def _process_tile_worker(args_extracao):
     """
     Funcao que processa um tile individual, calculando a condicao de borda
     a partir da distancia as areas naturais (com sobreposicao entre tiles).
@@ -76,7 +76,7 @@ def _worker_processa_tile(args_extracao):
     write_win = Window(col * t_size, row * t_size, ic_end - ic_start, ir_end - ir_start)
     return cond[ir_start:ir_end, ic_start:ic_end], write_win
 
-def gerar_mapa_condicao(t_size):
+def generate_condition_map(t_size):
     """
     Funcao que gera o mapa de condicao de borda em paralelo, tile a tile,
     a partir do raster de uso e cobertura do solo (LULC) e do shapefile de area.
@@ -110,14 +110,14 @@ def gerar_mapa_condicao(t_size):
     } for r in range(n_rows) for c in range(n_cols)]
 
     with rasterio.open(OUT_WEIGHT, "w", **prof) as dst, concurrent.futures.ProcessPoolExecutor(WORKERS) as exc:
-        for fut in concurrent.futures.as_completed({exc.submit(_worker_processa_tile, t): t for t in args_extracao}):
+        for fut in concurrent.futures.as_completed({exc.submit(_process_tile_worker, t): t for t in args_extracao}):
             cond, win = fut.result()
             dst.write(cond, 1, window=win)
     
     remove_if_exists(MASK_TEMP)
 
 if __name__ == "__main__":
-    t_size = calcular_tile_size_dinamico(DATA['max_ram_usage'], WORKERS, DATA['byte_pixel'], DATA['blocksize'], DATA['tile_size_min'])
-    gerar_mapa_condicao(t_size)
-    #clipar_por_shapefile(OUT_WEIGHT, SHP_FILE, OUT_CLIP, t_size, DATA)
+    t_size = calculate_dynamic_tile_size(DATA['max_ram_usage'], WORKERS, DATA['byte_pixel'], DATA['blocksize'], DATA['tile_size_min'])
+    generate_condition_map(t_size)
+    #clip_raster_by_shapefile(OUT_WEIGHT, SHP_FILE, OUT_CLIP, t_size, DATA)
     print("\n[OK] Borda concluida!")

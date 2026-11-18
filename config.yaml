@@ -25,19 +25,13 @@ Paths:
   # script condicoes de vegetacao segundaria
   sec_veg_map_file: "inputs/Flor_Sec_col10/raster_Sec_Veg_col10_{AREA}_{YEAR}.tif"  # Caminho para o arquivo raster da vegetação segundaria-(OBRIGATORIO).
   sec_veg_weight_map_file: "veg_sec_weight_{AREA}_{YEAR}.tif"                # Caminho para o arquivo raster de condição da vegetação segundaria (AIO)-(OBRIGATORIO).
-  # script NoNetLoss
-  lulc_mask_temp: "mapbiomas_{AREA}_{YEAR}_temp.tif" # Caminho para o arquivo raster de uso e cobertura da terra (LULC) temporário-(OBRIGATORIO).
-  bv_map_file: "map_biotic_value_{AREA}_{YEAR}.tif"                   # Caminho para o arquivo raster de BV values -(OBRIGATORIO).
-  bv_final_map_file: "map_biotic_value_final_{AREA}_{YEAR}.tif"       # Caminho para o arquivo raster de BV values final -(OBRIGATORIO).
-  biotic_value_table: "inputs/Planilhas/mapbiomas_id_bv.csv"          # Tabela MapBiomas -> BV (colunas id_class,bv).
-  rad_shape_file: "inputs/Shapes_rad/sup24_v12_PA.shp"                # Único shape RAD; rasterizado no grid do MapBiomas.
-  milhao_map_file_base: output/map_weights_milhao_{BASE_YEAR}.tif     # Caminho para o mapa de condicao ano base-(OBRIGATORIO).
-  milhao_map_file_end: output/map_weights_milhao_{END_YEAR}.tif       # Caminho para o mapa de condicao ano final-(OBRIGATORIO).
   # script de condicoes do ecossistema
   fito_map_file: "inputs/Fitofisionomia/Brasil_vege_areaWGS84.shp"    # Caminho para o arquivo shapefile das fitofisionomias-(OBRIGATORIO).
   bioma_map_file: "inputs_indicadores/inputs/Biomas/{BIOMA}.shp"      # Caminho para o shape de biomas-(OBRIGATORIO).
-  condition_map_file_base: output/map_weights_100_{BASE_YEAR}.tif     # Caminho para o mapa de condicao ano base-(OBRIGATORIO).
-  condition_map_file_end: output/map_weights_100_{END_YEAR}.tif       # Caminho para o mapa de condicao ano final-(OBRIGATORIO).
+  condition_map_file_base: map_weights_100_{BASE_YEAR}.tif     # Caminho para o mapa de condicao ano base-(OBRIGATORIO).
+  condition_map_file_end: map_weights_100_{END_YEAR}.tif       # Caminho para o mapa de condicao ano final-(OBRIGATORIO).
+  milhao_map_file_base: map_weights_milhao_{BASE_YEAR}.tif     # Caminho para o mapa de condicao ano base-(OBRIGATORIO).
+  milhao_map_file_end: map_weights_milhao_{END_YEAR}.tif       # Caminho para o mapa de condicao ano final-(OBRIGATORIO).
   area_map_file: "inputs/Mapa_Area/pxA_x10m2_sembuffer.tif"           # Caminho para o mapa de area-(OBRIGATORIO).
   opunit_id_csv_file: "inputs/Planilhas/OpUnit_ID_2025.csv"             # Arquivo csv contendo os IDs de cada unidade operacional-(OBRIGATORIO).
   opunit_id_map_file: "inputs/Mapas_OpUnit_2025/ADAimo_{AREA}_2025.tif" # Diretorio do mapa de IDs de cada unidade operacional-(OBRIGATORIO).
@@ -51,6 +45,7 @@ Paths:
   output_g107: "Saida1017b_{AREA}.csv"                          # Caminho para o arquivo CSV de saída do GRI 107-(OBRIGATORIO).
   output_lulc_cond: "lulc_condicao_reclass_{AREA}.csv"          # Caminho para o arquivo CSV de saída da tabela de LULC e Condição reclassificada-(OBRIGATORIO).
   output_balance: "Saida_balanco_natural_{AREA}.csv"            # Caminho para o arquivo CSV de saída do balanço natural-(OBRIGATORIO).
+  output_bv_balance: "Saida_balanco_BV_{AREA}.csv"              # Caminho para o arquivo CSV de saída do balanço de BV-(OBRIGATORIO).
 
 # =============================================================================
 # - VARIÁVEIS
@@ -89,15 +84,6 @@ Data:
   id_class_cond: [3, 6]   # Classes selecionadas do LULC -(OBRIGATORIO).
   all_touched_cond: false # Opção all_touched do rasterio para script de condicao dos ecossistemas
   nodata_cond: 0          # Nodata - após a algebra de raster que modifica os valores de pixel, pode ser usar o valor Zero para pixel sem dados.
-  # script NoNetLoss
-  biotic_value_nodata: 0        # Nodata reservado para saídas uint8 (valores válidos: 1-100).
-  biotic_value_scale: 100.0     # Converte BV da tabela (0-1) para a escala metodológica (0-100).
-  axis_min_bv: 1                # Valor mínimo da escala do raster BV.
-  axis_max_bv: 100              # Valor máximo da escala do raster BV.  
-  rad_bv_value: 0.2083          # Valor do BV para a área de RAD (0-1) - usado para o cálculo do BV final.
-  condition_scale: 1000000.0        # Valor da escala do raster de condição (0-1.000.000).
-  secondary_vegetation_mask: true # Se True, aplica máscara de vegetação secundária no cálculo do BV final.
-  lulc_nodata_classes: [0]        # Classes MapBiomas sem dados, não valoradas.
   # script de comparacao de condicoes
   n_condition_classes: 5     # numero de classes de condicao -(OBRIGATORIO).
   id_class_compare: 3        # Classes selecionadas -(OBRIGATORIO).

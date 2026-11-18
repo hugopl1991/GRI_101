@@ -13,7 +13,7 @@ PATHS, DATA = cfg['Paths'], cfg['Data']
 OUT_BURN = (PATHS['out_burn_freq'].format(SYERAR=DATA['start_year'],EYERAR=DATA['end_year'])) # Caminho para o arquivo de queimadas.
 SHP_PATH = (PATHS['state_shp_path'].format(AREA=DATA['area']))  # Caminho para o shapefile para recortar dado do estado em interesse.
 
-def processar_frequencia():
+def process_frequency():
     """
     Funcao que calcula a frequencia de queimadas (numero de meses/anos com
     ocorrencia) a partir da serie temporal de rasters MODIS, recortada pela
@@ -73,4 +73,4 @@ def processar_frequencia():
     print(f"\n[OK] Salvo: {out_file} | Range de Queima (meses): {validos.min()} a {validos.max()}")
 
 if __name__ == "__main__":
-    processar_frequencia()
+    process_frequency()
