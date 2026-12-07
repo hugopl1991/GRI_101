@@ -470,11 +470,14 @@ def calcular_balanco_bv(FUCA, antBase, antEnd, base_year, end_year, config=None)
         .sum()
         .rename(columns={col_bv_base: bv_base_name, col_bv_end: bv_end_name})
     )
-    total_gain = balance_natural.groupby('OpUnit', as_index=False)['Ganho'].sum()
-    total_loss = balance_natural.groupby('OpUnit', as_index=False)['Perda'].sum()
+    gain_loss_frames = [balance_natural[['OpUnit', 'Ganho', 'Perda']]]
+    if not balance_rad.empty:
+        gain_loss_frames.append(balance_rad[['OpUnit', 'Ganho', 'Perda']])
+    total_gain_loss = pd.concat(gain_loss_frames).groupby(
+        'OpUnit', as_index=False
+    )[['Ganho', 'Perda']].sum()
     balance_total = (
-        balance_total.merge(total_gain, on='OpUnit', how='left')
-        .merge(total_loss, on='OpUnit', how='left')
+        balance_total.merge(total_gain_loss, on='OpUnit', how='left')
         .fillna(0)
     )
     balance_total['Ganho_pct'] = np.where(
