@@ -39,7 +39,7 @@ Paths:
   bioma_map_file: "inputs_indicadores/inputs/Biomas/{BIOMA}.shp"      # Caminho para o shape de biomas-(OBRIGATORIO).
   condition_map_file_base: map_weights_100_{AREA}_{BASE_YEAR}.tif     # Caminho para o mapa de condicao ano base-(OBRIGATORIO).
   condition_map_file_end: map_weights_100_{AREA}_{END_YEAR}.tif       # Caminho para o mapa de condicao ano final-(OBRIGATORIO).
-  area_map_file: "inputs/Mapa_Area/pxA_x10m2_sembuffer.tif"      # Caminho para o mapa de area-(OBRIGATORIO).
+  area_map_file: "inputs/Mapa_Area/pxA_x10m2_sembuffer_{AREA}_2025.tif"      # Caminho para o mapa de area-(OBRIGATORIO).
   opunit_id_csv_file: "inputs/Planilhas/OpUnit_ID_2025.csv"             # Arquivo csv contendo os IDs de cada unidade operacional-(OBRIGATORIO).
   opunit_id_map_file: "inputs/Mapas_OpUnit_2025/ADAimo_{AREA}_2025.tif" # Diretorio do mapa de IDs de cada unidade operacional-(OBRIGATORIO).
   opunit_metadata_file: "inputs/Planilhas/OpUnit_Lista_2025.csv"        # Arquivo csv contendo os metadados de cada unidade operacional-(OBRIGATORIO).
