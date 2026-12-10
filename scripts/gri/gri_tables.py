@@ -41,7 +41,7 @@ def main():
     OUT_BV_BALANCE = f"{OUT_DIR}/{PATHS['output_bv_balance'].format(AREA=AREA)}"
     
     # 1. Carregar os dados (passando as variáveis parametrizadas)
-    FUCA, Reclass_IBGE, Reclass_geral, Reclass_canga, Reclass_N4N5 = carregar_dados(
+    FUCA, Reclass_IBGE = carregar_dados(
         arquivo_fuca=FILE_TABLE,
         arquivo_reclass=FILE_RECLASS,
         base_year=BASE_YEAR,
@@ -49,6 +49,8 @@ def main():
         size_pixel=SIZE_PIXEL,
         config=RECLASS_CONFIG,
     )
+
+    REGRAS_RECLASS = carregar_regras_reclass(FILE_RECLASS, RECLASS_CONFIG)
 
     # 2. Reclassificar áreas
     dict_ibge = dict(zip(Reclass_IBGE['IBGE'], Reclass_IBGE['Reclass_IBGE']))
@@ -62,13 +64,11 @@ def main():
 
     FUCA[col_relulc_base] = reclass(
         FUCA[col_lulc_base], FUCA['OpUnit'], FUCA['ReIBGE'],
-        Reclass_geral, Reclass_N4N5, Reclass_canga,
-        'LULC', 'Reclass_LULC', config=RECLASS_CONFIG,
+        REGRAS_RECLASS, nome_coluna=col_lulc_base,
     )
     FUCA[col_relulc_end] = reclass(
         FUCA[col_lulc_end], FUCA['OpUnit'], FUCA['ReIBGE'],
-        Reclass_geral, Reclass_N4N5, Reclass_canga,
-        'LULC', 'Reclass_LULC', config=RECLASS_CONFIG,
+        REGRAS_RECLASS, nome_coluna=col_lulc_end,
     )
 
     # 3. Gerar tabelas intermediárias (106ai e 107ai)

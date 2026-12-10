@@ -14,33 +14,14 @@ def _read_optional_sheet(workbook, sheet_name, columns):
 
 
 def carregar_dados(arquivo_fuca, arquivo_reclass, base_year, end_year, size_pixel, config=None):
-    """Lê e prepara as tabelas de comparação e reclassificação da área."""
+    """Lê a tabela de comparação e a aba Reclass_IBGE e prepara as áreas."""
     config = config or {}
     FUCA = pd.read_excel(arquivo_fuca, sheet_name=0)
     col_lulc_base = f'LULC_{base_year}'
     col_lulc_end = f'LULC_{end_year}'
 
     with pd.ExcelFile(arquivo_reclass) as xls:
-        general_candidates = config.get(
-            'lulc_reclass_sheets',
-            ['Reclass_LULC_geral', 'Reclass_LULC_canga', 'Reclass_LULC_floresta'],
-        )
         Reclass_IBGE = _read_optional_sheet(xls, 'Reclass_IBGE', ['IBGE', 'Reclass_IBGE'])
-        Reclass_geral = pd.DataFrame(columns=['LULC', 'Reclass_LULC'])
-        for sheet in general_candidates:
-            if sheet in xls.sheet_names:
-                candidate = pd.read_excel(xls, sheet_name=sheet)
-                if {'LULC', 'Reclass_LULC'}.issubset(candidate.columns):
-                    Reclass_geral = candidate
-                    break
-        Reclass_canga = _read_optional_sheet(
-            xls, config.get('lulc_canga_sheet', 'Reclass_LULC_canga'),
-            ['LULC', 'Reclass_LULC'],
-        )
-        Reclass_N4N5 = _read_optional_sheet(
-            xls, config.get('lulc_n4n5_sheet', 'Reclass_LULC_N4N5'),
-            ['LULC', 'Reclass_LULC'],
-        )
 
     required_columns = {col_lulc_base, col_lulc_end, 'Area m2', 'Qtd_pixels', 'OpUnit', 'IBGE'}
     missing_columns = required_columns.difference(FUCA.columns)
@@ -53,12 +34,7 @@ def carregar_dados(arquivo_fuca, arquivo_reclass, base_year, end_year, size_pixe
         FUCA[column] = FUCA[column].astype(str).str.strip()
         FUCA.loc[FUCA[column] == "0", column] = 'Zero'
 
-    corrections = config.get(
-        'lulc_class_corrections',
-        [{'when_end': 'S11D - PARNA', 'set_base': 'S11D'}],
-    )
-
-    for correction in corrections:
+    for correction in config.get('lulc_class_corrections', []):
         idx_correction = FUCA[col_lulc_end] == correction['when_end']
         FUCA.loc[idx_correction, col_lulc_base] = correction['set_base']
 
@@ -72,12 +48,10 @@ def carregar_dados(arquivo_fuca, arquivo_reclass, base_year, end_year, size_pixe
     FUCA['Area m2'] = pd.to_numeric(FUCA['Area m2'], errors='raise')
     FUCA['Qtd_pixels'] = pd.to_numeric(FUCA['Qtd_pixels'], errors='raise')
     idx_zero = FUCA['Area m2'] == 0
-    FUCA.loc[idx_zero, 'Area m2'] = (
-        FUCA.loc[idx_zero, 'Qtd_pixels'] * pixel_size ** 2
-    )
+    FUCA.loc[idx_zero, 'Area m2'] = FUCA.loc[idx_zero, 'Qtd_pixels'] * pixel_size ** 2
     FUCA['Area_ha'] = FUCA['Area m2'] / 10000
 
-    return FUCA, Reclass_IBGE, Reclass_geral, Reclass_canga, Reclass_N4N5
+    return FUCA, Reclass_IBGE
 
 
 def _lookup_dict(lookup, keycol, valcol):
@@ -90,40 +64,111 @@ def _lookup_dict(lookup, keycol, valcol):
     return dict(zip(keys, lookup[valcol]))
 
 
-def reclass(var, opunit, ibge, lookup_geral, lookup_N4N5, lookup_canga, keycol, valcol, config=None):
-    """Aplica as regras de reclassificação definidas para a área."""
-    config = config or {}
+def carregar_regras_reclass(arquivo_reclass, config, keycol='LULC', valcol='Reclass_LULC'):
+    """Monta as regras de reclassificação LULC a partir das abas presentes no Excel.
+
+    A configuração (Data.reclass_lulc) é a mesma para qualquer estado:
+    - geral_sheets: lista em ordem de preferência; usa a primeira aba que existir.
+    - regras: regras especiais; cada uma só é aplicada se a sua aba existir no Excel.
+    Assim, o que diferencia um estado do outro é apenas o conteúdo do Reclass_{AREA}.xlsx.
+    """
+    cfg = config.get('reclass_lulc') or {}
+    geral_sheets = cfg.get('geral_sheets') or ['Reclass_LULC_geral', 'Reclass_LULC_floresta']
+
+    with pd.ExcelFile(arquivo_reclass) as xls:
+        abas = xls.sheet_names
+
+        def ler(sheet):
+            return _lookup_dict(pd.read_excel(xls, sheet_name=sheet), keycol, valcol)
+
+        geral_sheet = next((sh for sh in geral_sheets if sh in abas), None)
+        if geral_sheet is None:
+            raise ValueError(
+                f'{arquivo_reclass} não tem nenhuma aba geral de reclassificação '
+                f'({", ".join(geral_sheets)}). Abas encontradas: {", ".join(abas)}.'
+            )
+        geral = ler(geral_sheet)
+
+        regras, ignoradas = [], []
+        for regra in cfg.get('regras') or []:
+            nome = regra.get('nome', regra.get('sheet'))
+            if 'sheet' not in regra:
+                raise ValueError(f'Regra de reclassificação sem "sheet": {regra}')
+            if not regra.get('opunits') and not regra.get('opunits_com_ibge'):
+                raise ValueError(
+                    f'Regra "{nome}" precisa de opunits e/ou opunits_com_ibge.'
+                )
+            if regra['sheet'] not in abas:
+                ignoradas.append(nome)
+                continue
+            regras.append({**regra, 'nome': nome, 'lookup': ler(regra['sheet'])})
+
+    print(
+        f'[reclass] aba geral: {geral_sheet}; regras ativas: '
+        f'{[r["nome"] for r in regras] or "nenhuma"}'
+        + (f'; sem aba no Excel (ignoradas): {ignoradas}' if ignoradas else '')
+    )
+    return {
+        'geral_sheet': geral_sheet,
+        'geral': geral,
+        'regras': regras,
+        'fallback_geral': cfg.get('fallback_geral', True),
+        'on_unmapped': cfg.get('on_unmapped', 'error'),
+    }
+
+
+def reclass(var, opunit, ibge, regras_reclass, nome_coluna=''):
+    """Reclassifica LULC aplicando as regras especiais em ordem e a aba geral no restante.
+
+    - Cada linha recebe a PRIMEIRA regra cuja condição casar (ordem do config).
+    - `opunits`: lista de OpUnits atendidas pela regra.
+    - `opunits_com_ibge`: a regra vale para toda OpUnit que tenha ao menos um
+      pixel nessas classes IBGE (já reclassificadas, ex.: Refúgio Vegetacional Montano).
+    - Classes ausentes na aba da regra caem na aba geral se fallback_geral=True.
+    - Classes sem reclassificação geram erro (on_unmapped: error) ou aviso (warn).
+    """
     var_txt = var.astype(str).str.strip()
     opunit_txt = opunit.astype(str).str.strip().str.upper()
     ibge_txt = ibge.astype(str).str.strip().str.casefold()
+    geral = regras_reclass['geral']
 
-    dict_geral = _lookup_dict(lookup_geral, keycol, valcol)
-    dict_N4N5 = _lookup_dict(lookup_N4N5, keycol, valcol)
-    dict_canga = _lookup_dict(lookup_canga, keycol, valcol)
+    out = pd.Series(np.nan, index=var.index, dtype=object)
+    atribuido = pd.Series(False, index=var.index)
 
-    canga_ibge_classes = {
-        str(value).strip().casefold()
-        for value in config.get(
-            'canga_ibge_classes', ['Refúgio Vegetacional Montano']
+    for regra in regras_reclass['regras']:
+        mask = pd.Series(False, index=var.index)
+        opunits = {str(o).strip().upper() for o in regra.get('opunits') or []}
+        if opunits:
+            mask |= opunit_txt.isin(opunits)
+        classes_ibge = {str(c).strip().casefold() for c in regra.get('opunits_com_ibge') or []}
+        if classes_ibge:
+            ops_ibge = opunit_txt[ibge_txt.isin(classes_ibge)].unique()
+            mask |= opunit_txt.isin(ops_ibge)
+        mask &= ~atribuido
+        if not mask.any():
+            continue
+        valores = var_txt[mask].map(regra['lookup'])
+        if regras_reclass['fallback_geral']:
+            valores = valores.fillna(var_txt[mask].map(geral))
+        out[mask] = valores
+        atribuido |= mask
+        if nome_coluna:
+            ops = sorted(opunit_txt[mask].unique())
+            print(f'[reclass] {nome_coluna}: regra "{regra["nome"]}" -> OpUnits {ops}')
+
+    out[~atribuido] = var_txt[~atribuido].map(geral)
+
+    faltando = out.isna()
+    if faltando.any():
+        classes = sorted(var_txt[faltando].unique())
+        msg = (
+            f'Classes LULC sem reclassificação em {nome_coluna or "LULC"}: {classes} '
+            f'({int(faltando.sum())} linhas). Inclua-as nas abas de reclassificação.'
         )
-    }
-    is_refugio = ibge_txt.isin(canga_ibge_classes)
-    opunits_com_canga = opunit_txt[is_refugio].unique()
-
-    n4n5_operational_units = {
-        str(value).strip().upper()
-        for value in config.get('n4n5_operational_units', ['N4N5'])
-    }
-    is_N4N5 = opunit_txt.isin(n4n5_operational_units)
-    is_canga_opunit = opunit_txt.isin(opunits_com_canga)
-
-    out = var_txt.map(dict_geral)
-    idx_N4N5 = is_N4N5
-    idx_canga = ~is_N4N5 & is_canga_opunit
-    for mask, lookup in ((idx_N4N5, dict_N4N5), (idx_canga, dict_canga)):
-        specialized = var_txt[mask].map(lookup)
-        out.loc[mask] = specialized.combine_first(out.loc[mask])
-
+        if regras_reclass['on_unmapped'] == 'warn':
+            print(f'[AVISO] {msg} Elas ficarão como NaN.')
+        else:
+            raise ValueError(msg)
     return out
 
 

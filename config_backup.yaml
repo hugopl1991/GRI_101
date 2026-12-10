@@ -11,7 +11,7 @@ Paths:
   aio_shp_path: inputs/Shapes_ADAIMO_2025/ADAIMO_2025_{AREA}.shp # Caminho para o arquivo shapefile de area operacional (AOI)-(OBRIGATORIO).
   # script burn frequencia
   in_burn_dir: "inputs/MODIS_BurnDate_RAW"                   # Diretório de entrada contendo os arquivos raster MODIS BurnDate_*.tif-(OBRIGATORIO).
-  out_burn_freq: "burn_frequency_para_{SYERAR}_{EYERAR}.tif" # Nome do arquivo raster de saida com a frequencia das queimadas-(OBRIGATORIO).
+  out_burn_freq: "burn_frequency_{AREA}_{SYERAR}_{EYERAR}.tif" # Nome do arquivo raster de saida com a frequencia das queimadas-(OBRIGATORIO).
   raster_modis: "BurnDate_*.tif"                        # Nome do arquivo raster MODIS (padrão: BurnDate_*.tif)-(OBRIGATORIO).
   # script condicoes de queimadas
   out_reproj: "burn_reproj_temp.tif"                # Caminho para o arquivo raster reprojetado (temporário)-(OBRIGATORIO).
@@ -32,14 +32,14 @@ Paths:
   biotic_value_table: "inputs/Planilhas/mapbiomas_id_bv.csv"          # Tabela MapBiomas -> BV (colunas id_class,bv).
   rad_shape_file: "inputs/Shapes_rad/Veg_RAD_{AREA}_{YEAR}.shp"             # Único shape RAD; rasterizado no grid do MapBiomas.
   rad_mask_name: "map_rad_mask_{AREA}_{YEAR}.tif"                     # Nome do arquivo raster da máscara de RAD aplicado reclassificação.
-  milhao_map_file_base: map_weights_milhao_{BASE_YEAR}.tif     # Caminho para o mapa de condicao ano base-(OBRIGATORIO).
-  milhao_map_file_end: map_weights_milhao_{END_YEAR}.tif       # Caminho para o mapa de condicao ano final-(OBRIGATORIO).
+  milhao_map_file_base: map_weights_milhao_{AREA}_{BASE_YEAR}.tif     # Caminho para o mapa de condicao ano base-(OBRIGATORIO).
+  milhao_map_file_end: map_weights_milhao_{AREA}_{END_YEAR}.tif       # Caminho para o mapa de condicao ano final-(OBRIGATORIO).
   # script de condicoes do ecossistema
   fito_map_file: "inputs/Fitofisionomia/Brasil_vege_areaWGS84.shp"    # Caminho para o arquivo shapefile das fitofisionomias-(OBRIGATORIO).
   bioma_map_file: "inputs_indicadores/inputs/Biomas/{BIOMA}.shp"      # Caminho para o shape de biomas-(OBRIGATORIO).
-  condition_map_file_base: map_weights_100_{BASE_YEAR}.tif     # Caminho para o mapa de condicao ano base-(OBRIGATORIO).
-  condition_map_file_end: map_weights_100_{END_YEAR}.tif       # Caminho para o mapa de condicao ano final-(OBRIGATORIO).
-  area_map_file: "inputs/Mapa_Area/pxA_x10m2_sembuffer_{AREA}_2024.tif"      # Caminho para o mapa de area-(OBRIGATORIO).
+  condition_map_file_base: map_weights_100_{AREA}_{BASE_YEAR}.tif     # Caminho para o mapa de condicao ano base-(OBRIGATORIO).
+  condition_map_file_end: map_weights_100_{AREA}_{END_YEAR}.tif       # Caminho para o mapa de condicao ano final-(OBRIGATORIO).
+  area_map_file: "inputs/Mapa_Area/pxA_x10m2_sembuffer.tif"      # Caminho para o mapa de area-(OBRIGATORIO).
   opunit_id_csv_file: "inputs/Planilhas/OpUnit_ID_2025.csv"             # Arquivo csv contendo os IDs de cada unidade operacional-(OBRIGATORIO).
   opunit_id_map_file: "inputs/Mapas_OpUnit_2025/ADAimo_{AREA}_2025.tif" # Diretorio do mapa de IDs de cada unidade operacional-(OBRIGATORIO).
   opunit_metadata_file: "inputs/Planilhas/OpUnit_Lista_2025.csv"        # Arquivo csv contendo os metadados de cada unidade operacional-(OBRIGATORIO).
@@ -109,15 +109,22 @@ Data:
   decimal_separator: "," # Separador decimal para os arquivos CSV de saída ("," ou ".")
   separator: ";"         # Separador de campo para os arquivos CSV de saída (";" ou ",")
   float_format: "%.5f"   # Formato de ponto flutuante para os arquivos CSV de saída (ex: "%.2f" para duas casas decimais)
-  lulc_reclass_sheets: ["Reclass_IBGE", "Reclass_LULC_canga", "Reclass_LULC_N4N5",
-    "Reclass_LULC_floresta"] # Planilhas de reclassificação de LULC e Condição-(OBRIGATORIO).
-  lulc_canga_sheet: "Reclass_LULC_canga" # Planilha de reclassificação de Canga.
-  lulc_n4n5_sheet: "Reclass_LULC_N4N5"  # Planilha de reclassificação da Mina N4N5.
-  n4n5_operational_units: ["N4N5"]
-  canga_ibge_classes: ["Refúgio Vegetacional Montano"] # Classes de canga que devem ser consideradas naturais no cálculo do balanço natural e BV.
+  # Reclassificação LULC (vale para qualquer estado). O que muda entre estados são
+  # as abas presentes em Reclass_{AREA}.xlsx: regra cuja aba não existe é ignorada.
+  reclass_lulc:
+    geral_sheets: ["Reclass_LULC_geral"] # usa a 1a aba que existir
+    regras:                    # cada linha recebe a PRIMEIRA regra que casar
+      - nome: "N4N5"
+        sheet: "Reclass_LULC_N4N5"
+        opunits: ["N4N5"]
+      - nome: "canga"
+        sheet: "Reclass_LULC_canga"
+        opunits_com_ibge: ["Refúgio Vegetacional Montano"] # OpUnits com ao menos 1 pixel dessa classe IBGE
+    fallback_geral: true       # classe ausente na aba da regra -> usa a aba geral
+    on_unmapped: "error"       # classe sem reclassificação: "error" interrompe; "warn" só avisa
   lulc_class_corrections: # Correções de classes LULC para o cálculo do balanço natural e BV.
     - when_end: "S11D - PARNA"
       set_base: "S11D"
   # Informe aqui as OpUnits em que a classe LULC 33 (Rio, Lago e Oceano) deve ser natural no balanço de BV.
   bv_water_natural_opunits: ["S11D", "Estrada_de_Ferro_Carajas_1", "Estrada_de_Ferro_Carajas_3",
-    "Ponta_da_Madeira"]        
+    "Ponta_da_Madeira"]    # Exemplo: ["OpUnit_1", "OpUnit_2"]

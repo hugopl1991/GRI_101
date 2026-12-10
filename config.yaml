@@ -109,15 +109,22 @@ Data:
   decimal_separator: "," # Separador decimal para os arquivos CSV de saída ("," ou ".")
   separator: ";"         # Separador de campo para os arquivos CSV de saída (";" ou ",")
   float_format: "%.5f"   # Formato de ponto flutuante para os arquivos CSV de saída (ex: "%.2f" para duas casas decimais)
-  lulc_reclass_sheets: ["Reclass_IBGE", "Reclass_LULC_canga", "Reclass_LULC_N4N5",
-    "Reclass_LULC_floresta"] # Planilhas de reclassificação de LULC e Condição-(OBRIGATORIO).
-  lulc_canga_sheet: "Reclass_LULC_canga" # Planilha de reclassificação de Canga.
-  lulc_n4n5_sheet: "Reclass_LULC_N4N5"  # Planilha de reclassificação da Mina N4N5.
-  n4n5_operational_units: ["N4N5"]
-  canga_ibge_classes: ["Refúgio Vegetacional Montano"] # Classes de canga que devem ser consideradas naturais no cálculo do balanço natural e BV.
+  # Reclassificação LULC (vale para qualquer estado). O que muda entre estados são
+  # as abas presentes em Reclass_{AREA}.xlsx: regra cuja aba não existe é ignorada.
+  reclass_lulc:
+    geral_sheets: ["Reclass_LULC_geral"] # usa a 1a aba que existir
+    regras:                    # cada linha recebe a PRIMEIRA regra que casar
+      - nome: "N4N5"
+        sheet: "Reclass_LULC_N4N5"
+        opunits: ["N4N5"]
+      - nome: "canga"
+        sheet: "Reclass_LULC_canga"
+        opunits_com_ibge: ["Refúgio Vegetacional Montano"] # OpUnits com ao menos 1 pixel dessa classe IBGE
+    fallback_geral: true       # classe ausente na aba da regra -> usa a aba geral
+    on_unmapped: "error"       # classe sem reclassificação: "error" interrompe; "warn" só avisa
   lulc_class_corrections: # Correções de classes LULC para o cálculo do balanço natural e BV.
     - when_end: "S11D - PARNA"
       set_base: "S11D"
   # Informe aqui as OpUnits em que a classe LULC 33 (Rio, Lago e Oceano) deve ser natural no balanço de BV.
   bv_water_natural_opunits: ["S11D", "Estrada_de_Ferro_Carajas_1", "Estrada_de_Ferro_Carajas_3",
-    "Ponta_da_Madeira"]                                                                                              # Exemplo: ["OpUnit_1", "OpUnit_2"]
+    "Ponta_da_Madeira"]    # Exemplo: ["OpUnit_1", "OpUnit_2"]
