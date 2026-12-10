@@ -11,7 +11,7 @@ Paths:
   aio_shp_path: inputs/Shapes_ADAIMO_2025/ADAIMO_2025_{AREA}.shp # Caminho para o arquivo shapefile de area operacional (AOI)-(OBRIGATORIO).
   # script burn frequencia
   in_burn_dir: "inputs/MODIS_BurnDate_RAW"                   # Diretório de entrada contendo os arquivos raster MODIS BurnDate_*.tif-(OBRIGATORIO).
-  out_burn_freq: "burn_frequency_para_{SYERAR}_{EYERAR}.tif" # Nome do arquivo raster de saida com a frequencia das queimadas-(OBRIGATORIO).
+  out_burn_freq: "burn_frequency_{AREA}_{SYERAR}_{EYERAR}.tif" # Nome do arquivo raster de saida com a frequencia das queimadas-(OBRIGATORIO).
   raster_modis: "BurnDate_*.tif"                        # Nome do arquivo raster MODIS (padrão: BurnDate_*.tif)-(OBRIGATORIO).
   # script condicoes de queimadas
   out_reproj: "burn_reproj_temp.tif"                # Caminho para o arquivo raster reprojetado (temporário)-(OBRIGATORIO).
@@ -32,13 +32,13 @@ Paths:
   biotic_value_table: "inputs/Planilhas/mapbiomas_id_bv.csv"          # Tabela MapBiomas -> BV (colunas id_class,bv).
   rad_shape_file: "inputs/Shapes_rad/Veg_RAD_{AREA}_{YEAR}.shp"             # Único shape RAD; rasterizado no grid do MapBiomas.
   rad_mask_name: "map_rad_mask_{AREA}_{YEAR}.tif"                     # Nome do arquivo raster da máscara de RAD aplicado reclassificação.
-  milhao_map_file_base: map_weights_milhao_{BASE_YEAR}.tif     # Caminho para o mapa de condicao ano base-(OBRIGATORIO).
-  milhao_map_file_end: map_weights_milhao_{END_YEAR}.tif       # Caminho para o mapa de condicao ano final-(OBRIGATORIO).
+  milhao_map_file_base: map_weights_milhao_{AREA}_{BASE_YEAR}.tif     # Caminho para o mapa de condicao ano base-(OBRIGATORIO).
+  milhao_map_file_end: map_weights_milhao_{AREA}_{END_YEAR}.tif       # Caminho para o mapa de condicao ano final-(OBRIGATORIO).
   # script de condicoes do ecossistema
   fito_map_file: "inputs/Fitofisionomia/Brasil_vege_areaWGS84.shp"    # Caminho para o arquivo shapefile das fitofisionomias-(OBRIGATORIO).
   bioma_map_file: "inputs_indicadores/inputs/Biomas/{BIOMA}.shp"      # Caminho para o shape de biomas-(OBRIGATORIO).
-  condition_map_file_base: map_weights_100_{BASE_YEAR}.tif     # Caminho para o mapa de condicao ano base-(OBRIGATORIO).
-  condition_map_file_end: map_weights_100_{END_YEAR}.tif       # Caminho para o mapa de condicao ano final-(OBRIGATORIO).
+  condition_map_file_base: map_weights_100_{AREA}_{BASE_YEAR}.tif     # Caminho para o mapa de condicao ano base-(OBRIGATORIO).
+  condition_map_file_end: map_weights_100_{AREA}_{END_YEAR}.tif       # Caminho para o mapa de condicao ano final-(OBRIGATORIO).
   area_map_file: "inputs/Mapa_Area/pxA_x10m2_sembuffer.tif"      # Caminho para o mapa de area-(OBRIGATORIO).
   opunit_id_csv_file: "inputs/Planilhas/OpUnit_ID_2025.csv"             # Arquivo csv contendo os IDs de cada unidade operacional-(OBRIGATORIO).
   opunit_id_map_file: "inputs/Mapas_OpUnit_2025/ADAimo_{AREA}_2025.tif" # Diretorio do mapa de IDs de cada unidade operacional-(OBRIGATORIO).

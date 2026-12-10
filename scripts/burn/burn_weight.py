@@ -12,7 +12,7 @@ PATHS, DATA = cfg['Paths'], cfg['Data']
 
 WORKERS = max(1, multiprocessing.cpu_count() - 1)
 LULC = PATHS['lulc_path'].format(AREA=DATA['area'],YEAR=DATA['end_year']) # Caminho para o raster mapbiomas
-BURN_FREQ = f"{PATHS['out_dir']}/{PATHS['out_burn_freq'].format(SYERAR=DATA['start_year'],EYERAR=DATA['end_year'])}" # Caminho para o raster de frenquancia de queimdas  
+BURN_FREQ = f"{PATHS['out_dir']}/{PATHS['out_burn_freq'].format(AREA=DATA['area'],SYERAR=DATA['start_year'],EYERAR=DATA['end_year'])}" # Caminho para o raster de frenquancia de queimdas  
 OUT_REPROJ = f"{PATHS['tmp_dir']}/{PATHS['out_reproj']}" # Caminho para o arquivo raster reprojetado (temporário)
 OUT_WEIGHT = f"{PATHS['out_dir']}/{PATHS['out_weight_burn'].format(AREA=DATA['area'],YEAR=DATA['end_year'])}" # Caminho para o arquivo raster de condição de queimadas
 SHP_PATH = PATHS['aio_shp_path'].format(AREA=DATA['area']) # Caminho para o arquivo shapefile da AREA OPERACIONAL

@@ -180,7 +180,7 @@ make_raster_from_matrix(band=final_weight_milhao,
                         raster_std=sec_veg_weight,
                         nodata_value = nodata_cond,
                         tmp_path= out_path,
-                        final_name = f"map_weights_milhao_{year}.tif",
+                        final_name = f"map_weights_milhao_{area}_{year}.tif",
                         descriptions = 'Raster de pesos de Veg Sec, Borda e Queimadas',
                         dtype = 'int32') 
 
@@ -194,7 +194,7 @@ make_raster_from_matrix(band=final_weight_100,
                         raster_std=sec_veg_weight,
                         nodata_value = nodata_cond,
                         tmp_path= out_path,
-                        final_name = f"map_weights_100_{year}.tif",
+                        final_name = f"map_weights_100_{area}_{year}.tif",
                         descriptions = 'Raster de pesos de Veg Sec, Borda e Queimadas',
                         dtype = 'uint8')
 
