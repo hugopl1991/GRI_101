@@ -11,6 +11,7 @@ inputs/Planilhas/*
 !inputs/Planilhas/tabela_queimadas.csv
 !inputs/Planilhas/Dicionario.xlsx
 !inputs/Planilhas/Reclass_PA.xlsx
+!inputs/Planilhas/Reclass_MA.xlsx
 
 # Outras pastas temporárias
 tmp/

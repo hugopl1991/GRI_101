@@ -13,7 +13,7 @@ from pathlib import Path
 from ruamel.yaml import YAML
 
 CONFIG_FILE = 'config.yaml'  # Arquivo de configuração
-DEFAULT_BASE_YEAR = 2020     # Ano base do processamento da pipeline
+DEFAULT_BASE_YEAR = 2011     # Ano base do processamento da pipeline
 DEFAULT_END_YEAR = 2024      # Ano final do processamento da pipeline
 DEFAULT_AREA = "PA"          # Estado de interesse - Ex: PA
 
