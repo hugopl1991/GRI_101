@@ -1,4 +1,4 @@
-# Pipeline GRI: indicadores de extensão e condição de ecossistemas (Calculo igual do GRI)
+# Pipeline GRI: indicadores de extensão, condição de ecossistemas e No Net Loss (Calculo igual do GRI)
 
 Este repositório implementa uma pipeline automatizada em Python e Docker para cálculo dos indicadores de extensão e condição de ecossistemas exigidos pelo piloto da Nature Positive Initiative (NPI) e pelo padrão GRI 101: Biodiversidade.
 
